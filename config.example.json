@@ -1,0 +1,91 @@
+{
+  "gap_token": "توکن ربات از my.gap.im",
+  "webhook_secret": "یک رشته تصادفی",
+  "webhook_path": "/gap/webhook",
+  "port": 8080,
+  "db_path": "reports.db",
+  "output_xlsx": "output/ثبت_و_جمع‌بندی_عملکرد.xlsx",
+  "approvers": [
+    {
+      "id": "شناسه-گپ-ناظر-عالی",
+      "name": "نام ناظر عالی"
+    }
+  ],
+  "contracts": [
+    {
+      "number": "31/29855",
+      "contractor": "شرکت قدرت ایمان کویر",
+      "consultant": "مهندسین مشاور سپهران دژ پارس",
+      "supervisor": "محمدرضا شبیری",
+      "hoza": "مشهد",
+      "title": "اجرای لکه‌گیری و روکش آسفالت محور نیشابور - باغچه",
+      "axes": [
+        "نیشابور - باغچه"
+      ]
+    }
+  ],
+  "axes": [
+    {
+      "name": "نیشابور - باغچه",
+      "hoza": "مشهد",
+      "length_km": null,
+      "aadt": null
+    }
+  ],
+  "activities": [
+    {
+      "name": "لکه‌گیری",
+      "include": false
+    },
+    {
+      "name": "ماسه‌آسفالت",
+      "include": true
+    },
+    {
+      "name": "روکش آسفالت",
+      "include": true
+    },
+    {
+      "name": "چیپ‌سیل",
+      "include": true
+    },
+    {
+      "name": "اسلاری‌سیل",
+      "include": true
+    },
+    {
+      "name": "تعویض محور",
+      "include": true
+    },
+    {
+      "name": "احداث باند جدید",
+      "include": true
+    },
+    {
+      "name": "آسفالت‌تراشی",
+      "include": false
+    },
+    {
+      "name": "سایر",
+      "include": false
+    }
+  ],
+  "app_secret": "یک-رشته-تصادفی-بلند-برای-امضای-ورود",
+  "users": [
+    {
+      "username": "admin",
+      "pin": "MyTest1234",
+      "name": "ناظر عالی",
+      "role": "supervisor",
+      "contracts": [
+        "31/29855"
+      ]
+    },
+    {
+      "username": "ali",
+      "pin": "9999",
+      "name": "ناظر عالی (نمونه)",
+      "role": "approver"
+    }
+  ]
+}
