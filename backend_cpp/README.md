@@ -5,9 +5,15 @@
 بک‌اند پایتونِ قدیمی (`api.py`, `core.py`, ...) دست‌نخورده است و دیگر لازم نیست؛ `webapp/` با ظاهر جدید جایگزین شده است.
 
 ## اجرا روی وب (به‌جای ترمینال)
-`server_report.cpp` سایت (`../webapp`) و API را با هم اجرا می‌کند. راهنمای کامل: **RUN_GUIDE.md**
+`server_report.cpp` سایت ساخته‌شده‌ی React (`../webapp/dist`) و API را با هم اجرا می‌کند. راهنمای کامل: **RUN_GUIDE.md**
 
+    (cd ../webapp && npm install && npm run build)
     g++ -std=c++17 -O2 -pthread server_report.cpp -o server && ./server      # http://localhost:8080/app/
+
+## ورود و نقش‌ها
+مسیرهای ورود مثل سرور بانک‌اند: `POST /auth/signup` (201) ← `POST /auth/login` (توکن + `expires_in`) ← هدر `Authorization: Bearer ...` ← `POST /auth/logout` ، و `GET /users/me`.
+پاسخ‌ها `{"ok":true,"message":...,"data":...}` یا `{"ok":false,"error":...}` هستند. نقش‌ها: `supervisor` (کاربر) ، `approver` (ادمین) ، `host` (هاست).
+هاست فقط با `./admin` و دستور `set_role <username> HOST` ساخته می‌شود؛ ادمین‌ها را هاست از داخل سایت می‌سازد (`POST /api/users/update` با `role`).
 
 ## فایل‌ها
 - `server_report.cpp` : سرور وب (httplib) — ثبت‌نام، ورود، گزارش، تأیید، کاربران، خروجی

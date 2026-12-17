@@ -1,0 +1,92 @@
+// Talks to the C++ server. /auth/* and /users/me use the bank-style envelope
+// { ok, message?, data? } / { ok:false, error }; /api/* returns plain JSON (errors are still { error }).
+
+export type Role = 'supervisor' | 'approver' | 'host'
+export type SessionUser = { username: string; full_name: string; role: Role }
+export type ManagedUser = {
+  username: string
+  name: string
+  role: Role
+  contracts: string[]
+  me: boolean
+  can_edit: boolean
+  can_set_role: boolean
+}
+
+const TOKEN_KEY = 'roaddep.token'
+const EXPIRES_KEY = 'roaddep.expires_in'
+
+export const tokenStore = {
+  get: () => { try { return localStorage.getItem(TOKEN_KEY) } catch { return null } },
+  set: (token: string, expiresIn: number) => { try { localStorage.setItem(TOKEN_KEY, token); localStorage.setItem(EXPIRES_KEY, String(expiresIn)) } catch { /* private mode */ } },
+  clear: () => { try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(EXPIRES_KEY) } catch { /* private mode */ } },
+  expiresIn: () => { try { return Number(localStorage.getItem(EXPIRES_KEY)) || 900 } catch { return 900 } },
+}
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) { super(message); this.status = status }
+}
+
+// the server answers in short English messages (like the bank server); the site shows them in Persian
+const messages: Record<string, string> = {
+  'username, password and full_name are required': 'نام کاربری، رمز عبور و نام کامل را وارد کنید.',
+  'username and password are required': 'نام کاربری و رمز عبور را وارد کنید.',
+  'Invalid username': 'نام کاربری نامعتبر است (۳ تا ۳۲ نویسه: حروف انگلیسی، عدد، _ یا .).',
+  'Password must be at least 4 characters': 'رمز عبور باید حداقل ۴ نویسه باشد.',
+  'Full name is required': 'نام و نام خانوادگی را وارد کنید.',
+  'User already exists': 'این نام کاربری قبلاً ثبت شده است.',
+  'User not found': 'کاربری با این نام کاربری پیدا نشد.',
+  'Wrong password': 'رمز عبور اشتباه است.',
+  'Too many failed attempts; try again later': 'تلاش ناموفق زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.',
+  'Too many sign-ups from this device': 'تعداد ثبت‌نام از این دستگاه زیاد است؛ بعداً امتحان کنید.',
+  'Unauthorized': 'ابتدا وارد حساب خود شوید.',
+  'Invalid token': 'نشست شما معتبر نیست؛ دوباره وارد شوید.',
+  'Session expired': 'نشست شما به‌دلیل بی‌فعالیتی تمام شد؛ دوباره وارد شوید.',
+  'Access denied': 'شما به این بخش دسترسی ندارید.',
+  'Only the host can change roles': 'فقط هاست می‌تواند نقش‌ها را تغییر دهد.',
+  'You cannot edit your own account here': 'حساب خودتان را از اینجا نمی‌توانید ویرایش کنید.',
+  'Role must be supervisor or approver': 'نقش نامعتبر است.',
+  'Bad request': 'درخواست نامعتبر است.',
+}
+export const errorText = (message: string) => messages[message] ?? message
+
+let onUnauthorized: (message: string) => void = () => {}
+export const setUnauthorizedHandler = (handler: (message: string) => void) => { onUnauthorized = handler }
+
+async function request<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const token = tokenStore.get()
+  if (auth && token) headers.Authorization = `Bearer ${token}`
+  let response: Response
+  try {
+    response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  } catch {
+    throw new ApiError(0, 'اتصال به سرور برقرار نشد.')
+  }
+  let json: any = null
+  try { json = await response.json() } catch { /* empty body */ }
+  if (!response.ok) {
+    const message = errorText(json?.error ?? 'خطای نامشخص')
+    // a 401 on an authenticated call means the session is gone (expired, logged out elsewhere, user deleted)
+    if (response.status === 401 && auth) onUnauthorized(message)
+    throw new ApiError(response.status, message)
+  }
+  return json as T
+}
+
+export const authApi = {
+  signup: (username: string, password: string, fullName: string) =>
+    request<{ ok: true; message: string }>('POST', '/auth/signup', { username, password, full_name: fullName }, false),
+  login: (username: string, password: string) =>
+    request<{ ok: true; data: { token: string; expires_in: number; user: SessionUser } }>('POST', '/auth/login', { username, password }, false),
+  logout: () => request<{ ok: true }>('POST', '/auth/logout', {}),
+  me: () => request<{ ok: true; data: SessionUser }>('GET', '/users/me'),
+}
+
+export const userAdminApi = {
+  list: () => request<ManagedUser[]>('GET', '/api/users'),
+  setRole: (username: string, role: 'supervisor' | 'approver') =>
+    request<{ ok: true }>('POST', '/api/users/update', { username, role }),
+}

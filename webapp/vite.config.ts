@@ -40,6 +40,12 @@ react(),
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
       strictPort: true,
+      // `npm run dev` talks to the C++ server (./server on port 8080)
+      proxy: {
+        '/auth': 'http://localhost:8080',
+        '/api': 'http://localhost:8080',
+        '/users': 'http://localhost:8080',
+      },
       // Tool files are separate from application source and must not trigger preview updates.
       watch: {
         ignored: ['**/.figma/**'],

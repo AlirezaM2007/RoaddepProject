@@ -19,13 +19,13 @@ using namespace std;
 
 struct Session {
     string username;
-    time_t expires;
+    chrono::steady_clock::time_point lastActivity;
 };
 
 unordered_map<string, Session> sessions;
 map<string, vector<time_t>> loginFails, signupHits;
 mutex appMutex;
-static const long long SESSION_SECONDS = 30LL * 24 * 3600;
+static long long sessionTimeoutSeconds = 15 * 60;   // like the bank server; "session_timeout_seconds" in config.json
 
 string generateToken() {
     random_device rd;
@@ -49,7 +49,15 @@ void sendJson(httplib::Response& res, int status, const json& body) {
 }
 
 void sendError(httplib::Response& res, int status, const string& message) {
-    sendJson(res, status, {{"error", message}});
+    sendJson(res, status, {{"ok", false}, {"error", message}});
+}
+
+// {"ok":true,"message":...,"data":...}  (same envelope as the bank server)
+void sendOk(httplib::Response& res, int status, const string& message, const json& data = json(nullptr)) {
+    json body = {{"ok", true}};
+    if (!message.empty()) body["message"] = message;
+    if (!data.is_null()) body["data"] = data;
+    sendJson(res, status, body);
 }
 
 json parseBody(const httplib::Request& req) {
@@ -66,31 +74,33 @@ bool tooMany(map<string, vector<time_t>>& hits, const string& ip, int windowSeco
     return v.size() >= limit;
 }
 
-// returns the logged in user of this request, or nullptr after answering 401 / 403
-User* authenticate(ReportSystem& rs, const httplib::Request& req, httplib::Response& res, bool needApprover = false) {
+// returns the logged in user of this request, or nullptr after answering 401 / 403 (messages as in the bank server)
+User* authenticate(ReportSystem& rs, const httplib::Request& req, httplib::Response& res, bool needApprover = false, bool needHost = false) {
     string token = getToken(req);
     if (token.empty()) {
-        sendError(res, 401, "ورود لازم است");
+        sendError(res, 401, "Unauthorized");
         return nullptr;
     }
     auto it = sessions.find(token);
     if (it == sessions.end()) {
-        sendError(res, 401, "ورود لازم است");
+        sendError(res, 401, "Invalid token");
         return nullptr;
     }
-    if (it->second.expires < time(nullptr)) {
+    auto now = chrono::steady_clock::now();
+    if (chrono::duration_cast<chrono::seconds>(now - it->second.lastActivity).count() >= sessionTimeoutSeconds) {
         sessions.erase(it);
-        sendError(res, 401, "نشست شما تمام شده است؛ دوباره وارد شوید");
+        sendError(res, 401, "Session expired");
         return nullptr;
     }
     User* u = rs.findUser(it->second.username);
     if (u == nullptr) {
         sessions.erase(it);
-        sendError(res, 401, "ورود لازم است");
+        sendError(res, 401, "Invalid token");
         return nullptr;
     }
-    if (needApprover && !u->isApprover()) {
-        sendError(res, 403, "دسترسی ندارید");
+    it->second.lastActivity = now;
+    if ((needApprover && !u->isApprover()) || (needHost && !u->isHost())) {
+        sendError(res, 403, "Access denied");
         return nullptr;
     }
     return u;
@@ -98,8 +108,16 @@ User* authenticate(ReportSystem& rs, const httplib::Request& req, httplib::Respo
 
 string newSession(const string& username) {
     string token = generateToken();
-    sessions[token] = {username, time(nullptr) + SESSION_SECONDS};
+    sessions[token] = {username, chrono::steady_clock::now()};
     return token;
+}
+
+void purgeExpiredSessions() {
+    auto now = chrono::steady_clock::now();
+    for (auto it = sessions.begin(); it != sessions.end();) {
+        if (chrono::duration_cast<chrono::seconds>(now - it->second.lastActivity).count() >= sessionTimeoutSeconds) it = sessions.erase(it);
+        else ++it;
+    }
 }
 
 void dropSessions(const string& username, const string& keepToken = "") {
@@ -138,12 +156,16 @@ json reportJson(const Report& r) {
             {"created", r.getCreatedAt()}, {"reviewed", textOrNull(r.getReviewedAt())}, {"activities", acts}};
 }
 
-string persianSignUpError(const string& e) {
-    if (startsWith(e, "Invalid username")) return "نام کاربری نامعتبر است (۳ تا ۳۲ نویسه: حروف انگلیسی، عدد، _ یا .)";
-    if (startsWith(e, "Password")) return "رمز باید حداقل ۴ نویسه باشد";
-    if (startsWith(e, "Full name")) return "نام و نام خانوادگی را وارد کنید";
-    if (startsWith(e, "User already exists")) return "این نام کاربری قبلاً ثبت شده است";
-    return "ثبت‌نام انجام نشد";
+// SignUp() explains itself in long sentences; the API answers with the short bank-style messages
+string signUpMessage(const string& e) {
+    if (startsWith(e, "Invalid username")) return "Invalid username";
+    if (startsWith(e, "Password")) return "Password must be at least 4 characters";
+    if (startsWith(e, "Full name")) return "Full name is required";
+    return e;
+}
+
+json userJson(User* u) {
+    return {{"username", u->getUsername()}, {"full_name", u->getFullName()}, {"role", lowerText(u->getRole())}};
 }
 
 bool readFile(const string& path, string& out) {
@@ -166,7 +188,7 @@ int main() {
     rs.syncOrderCounter();
 
     int port = 8080;
-    string host = "0.0.0.0", webDir = "../webapp";
+    string host = "0.0.0.0", webDir = "../webapp/dist";   // output of: cd webapp && npm run build
     {
         ifstream f("config.json");
         json cfg = json::parse(f, nullptr, false);
@@ -174,6 +196,9 @@ int main() {
             if (cfg.contains("port") && cfg["port"].is_number_integer()) port = cfg["port"].get<int>();
             if (cfg.contains("host") && cfg["host"].is_string()) host = cfg["host"].get<string>();
             if (cfg.contains("webapp_dir") && cfg["webapp_dir"].is_string()) webDir = cfg["webapp_dir"].get<string>();
+            if (cfg.contains("session_timeout_seconds") && cfg["session_timeout_seconds"].is_number_integer() && cfg["session_timeout_seconds"].get<long long>() > 0) {
+                sessionTimeoutSeconds = cfg["session_timeout_seconds"].get<long long>();
+            }
         }
     }
 
@@ -181,6 +206,7 @@ int main() {
     server.set_payload_max_length(1024 * 1024);
     if (!server.set_mount_point("/app", webDir)) {
         cout << "Error: webapp folder not found: " << webDir << endl;
+        cout << "Build the site first:  cd ../webapp && npm install && npm run build" << endl;
         return 1;
     }
     server.Get("/", [&](const httplib::Request&, httplib::Response& res) { res.set_redirect("/app/"); });
@@ -192,45 +218,69 @@ int main() {
         if (req.path.rfind("/api/", 0) == 0) {
             res.set_header("Cache-Control", "no-store");
         } else {
-            res.set_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
+            res.set_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; img-src 'self' data:; connect-src 'self'");
         }
     });
 
-    // ---------- accounts ----------
-    server.Post("/api/signup", [&](const httplib::Request& req, httplib::Response& res) {
+    // ---------- accounts: same flow and messages as the bank server (signup, then login, then Bearer token) ----------
+    server.Post("/auth/signup", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(appMutex);
         string ip = clientIp(req);
-        if (tooMany(signupHits, ip, 3600, 10)) return sendError(res, 429, "تعداد ثبت‌نام از این دستگاه زیاد است؛ بعداً امتحان کنید");
-        json body = parseBody(req);
+        if (tooMany(signupHits, ip, 3600, 10)) return sendError(res, 429, "Too many sign-ups from this device");
+        json body = json::parse(req.body, nullptr, false);
+        if (body.is_discarded() || !body.is_object()) return sendError(res, 400, "Bad request");
+        if (!body.contains("username") || !body.contains("password") || !body.contains("full_name") ||
+            !body["username"].is_string() || !body["password"].is_string() || !body["full_name"].is_string()) {
+            return sendError(res, 400, "username, password and full_name are required");
+        }
         signupHits[ip].push_back(time(nullptr));
-        string username = jsonString(body, "username"), password = jsonString(body, "password"), name = jsonString(body, "name");
         string error;
-        if (!rs.SignUp(username, password, name, error)) {
-            return sendError(res, error == "User already exists" ? 409 : 400, persianSignUpError(error));
+        if (!rs.SignUp(body["username"].get<string>(), body["password"].get<string>(), body["full_name"].get<string>(), error)) {
+            if (error == "User already exists") return sendError(res, 409, error);
+            return sendError(res, 422, signUpMessage(error));
         }
-        User* u = rs.findUser(username);
-        sendJson(res, 200, {{"token", newSession(username)}, {"name", u->getFullName()}, {"role", lowerText(u->getRole())}, {"username", username}});
+        sendOk(res, 201, "User created");
     });
 
-    server.Post("/api/login", [&](const httplib::Request& req, httplib::Response& res) {
+    server.Post("/auth/login", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(appMutex);
         string ip = clientIp(req);
-        if (tooMany(loginFails, ip, 600, 10)) return sendError(res, 429, "تلاش بیش از حد؛ چند دقیقه بعد دوباره امتحان کنید");
-        json body = parseBody(req);
-        string username = trimText(jsonString(body, "username"));
-        string password = body.contains("password") ? jsonString(body, "password") : jsonString(body, "pin");
-        User* u = rs.findUser(username);
-        if (u == nullptr || !u->checkPassWord(password)) {
-            loginFails[ip].push_back(time(nullptr));
-            return sendError(res, 401, "نام کاربری یا رمز اشتباه است");
+        if (tooMany(loginFails, ip, 600, 10)) return sendError(res, 429, "Too many failed attempts; try again later");
+        json body = json::parse(req.body, nullptr, false);
+        if (body.is_discarded() || !body.is_object()) return sendError(res, 400, "Bad request");
+        if (!body.contains("username") || !body.contains("password") || !body["username"].is_string() || !body["password"].is_string()) {
+            return sendError(res, 400, "username and password are required");
         }
-        sendJson(res, 200, {{"token", newSession(username)}, {"name", u->getFullName()}, {"role", lowerText(u->getRole())}, {"username", username}});
+        string username = trimText(body["username"].get<string>()), password = body["password"].get<string>();
+        User* u = rs.findUser(username);
+        if (u == nullptr) {
+            loginFails[ip].push_back(time(nullptr));
+            return sendError(res, 404, "User not found");
+        }
+        if (!u->checkPassWord(password)) {
+            loginFails[ip].push_back(time(nullptr));
+            return sendError(res, 401, "Wrong password");
+        }
+        purgeExpiredSessions();
+        string token = newSession(username);
+        sendOk(res, 200, "Login successful", {{"token", token}, {"expires_in", sessionTimeoutSeconds}, {"user", userJson(u)}});
     });
 
-    server.Post("/api/logout", [&](const httplib::Request& req, httplib::Response& res) {
+    server.Post("/auth/logout", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(appMutex);
-        sessions.erase(getToken(req));
-        sendJson(res, 200, {{"ok", true}});
+        string token = getToken(req);
+        if (token.empty()) return sendError(res, 401, "Unauthorized");
+        auto it = sessions.find(token);
+        if (it == sessions.end()) return sendError(res, 401, "Invalid token");
+        sessions.erase(it);
+        sendOk(res, 200, "Logged out");
+    });
+
+    server.Get("/users/me", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(appMutex);
+        User* u = authenticate(rs, req, res);
+        if (!u) return;
+        sendOk(res, 200, "", userJson(u));
     });
 
     server.Post("/api/password", [&](const httplib::Request& req, httplib::Response& res) {
@@ -332,6 +382,9 @@ int main() {
         sendJson(res, ok ? 200 : 400, {{"ok", ok}, {"message", message}});
     });
 
+    // ---------- users: host > admin (approver) > user ----------
+    // An account can only be edited by someone ranked above it. Only the host can change roles (make / remove admins).
+    // Nobody can edit a host from the site; a host is created from the local console: ./admin -> set_role <username> HOST
     server.Get("/api/users", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(appMutex);
         User* u = authenticate(rs, req, res, true);
@@ -339,7 +392,9 @@ int main() {
         json out = json::array();
         for (User* x : rs.getUsers()) {
             out.push_back({{"username", x->getUsername()}, {"name", x->getFullName()}, {"role", lowerText(x->getRole())},
-                           {"contracts", x->getContracts()}, {"me", x == u}});
+                           {"contracts", x->getContracts()}, {"me", x == u},
+                           {"can_edit", x != u && u->getRank() > x->getRank()},
+                           {"can_set_role", x != u && u->isHost() && x->getRank() < 2}});
         }
         sendJson(res, 200, out);
     });
@@ -350,28 +405,39 @@ int main() {
         if (!me) return;
         json body = parseBody(req);
         User* target = rs.findUser(jsonString(body, "username"));
-        if (target == nullptr) return sendError(res, 404, "کاربر پیدا نشد");
+        if (target == nullptr) return sendError(res, 404, "User not found");
+        if (target == me) return sendError(res, 400, "You cannot edit your own account here");
+        if (me->getRank() <= target->getRank()) return sendError(res, 403, "Access denied");
+        // check everything first, change afterwards
+        string newRole = "";
         if (body.contains("role")) {
-            string role = jsonString(body, "role") == "approver" ? "APPROVER" : "SUPERVISOR";
-            if (target == me && role != me->getRole()) return sendError(res, 400, "نقش حساب خودتان را نمی‌توانید تغییر دهید");
-            target->setRole(role);
+            if (!me->isHost()) return sendError(res, 403, "Only the host can change roles");
+            string r = jsonString(body, "role");
+            if (r == "approver") newRole = "APPROVER";
+            else if (r == "supervisor") newRole = "SUPERVISOR";
+            else return sendError(res, 400, "Role must be supervisor or approver");
         }
-        if (body.contains("contracts") && body["contracts"].is_array()) {
-            vector<string> cs;
+        bool setContracts = body.contains("contracts") && body["contracts"].is_array();
+        vector<string> cs;
+        if (setContracts) {
             for (const auto& c : body["contracts"]) {
                 string n = removeSpaces(normalizeText(jsonText(c)));
                 if (!n.empty()) cs.push_back(n);
             }
-            target->setContracts(cs);
         }
+        string newPassword = "";
         if (body.contains("password") && body["password"].is_string()) {
-            string pw = body["password"].get<string>();
-            if (pw.length() < 4) return sendError(res, 400, "رمز باید حداقل ۴ نویسه باشد");
-            target->setHashPassword(sha256(pw));
-            dropSessions(target->getUsername(), target == me ? getToken(req) : "");
+            newPassword = body["password"].get<string>();
+            if (newPassword.length() < 4) return sendError(res, 422, "Password must be at least 4 characters");
+        }
+        if (!newRole.empty()) target->setRole(newRole);
+        if (setContracts) target->setContracts(cs);
+        if (!newPassword.empty()) {
+            target->setHashPassword(sha256(newPassword));
+            dropSessions(target->getUsername());
         }
         rs.saveUsers();
-        sendJson(res, 200, {{"ok", true}});
+        sendOk(res, 200, "User updated");
     });
 
     server.Get("/api/export", [&](const httplib::Request& req, httplib::Response& res) {
@@ -389,6 +455,11 @@ int main() {
         res.set_content(data, format == "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv; charset=utf-8");
     });
 
+    int hosts = 0;
+    for (User* x : rs.getUsers()) if (x->isHost()) hosts++;
+    if (hosts == 0) {
+        cout << "No host account yet: sign up on the site, then run ./admin and type: set_role <your-username> HOST" << endl;
+    }
     cout << "Server running on http://" << host << ":" << port << "/app/" << endl;
     if (!server.listen(host, port)) {
         cout << "Error: could not listen on " << host << ":" << port << " (port in use?)" << endl;

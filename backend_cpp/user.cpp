@@ -588,7 +588,7 @@ class User{
         string username;
         string hashPassword;
         string fullName;
-        string role;                 // SUPERVISOR or APPROVER
+        string role;                 // SUPERVISOR (user), APPROVER (admin) or HOST (owner, can make admins)
         vector<string> contracts;    // contracts this user may report on (empty = all)
         int order;
     public:
@@ -608,7 +608,9 @@ class User{
         void setFullName(string n){fullName = n;}
         void setHashPassword(string h){hashPassword = h;}
         bool checkPassWord(string password){return hashPassword == sha256(password);}
-        bool isApprover() const {return role == "APPROVER";}
+        bool isApprover() const {return role == "APPROVER" || role == "HOST";}   // has admin powers
+        bool isHost() const {return role == "HOST";}
+        int getRank() const {return role == "HOST" ? 2 : (role == "APPROVER" ? 1 : 0);}
         bool canUseContract(string number) const;
 };
 bool User::canUseContract(string number) const{
@@ -679,7 +681,7 @@ bool UserStorage::loadUser(vector<User*>& myVec){
                     ord = item["Order"];
                 }
                 string role = jsonString(item, "Role");
-                if(role != "APPROVER"){
+                if(role != "APPROVER" && role != "HOST"){
                     role = "SUPERVISOR";
                 }
                 User* u = new User(jsonString(item, "UserName"), jsonString(item, "HashPassWord"), jsonString(item, "FullName"), role, cs, ord);

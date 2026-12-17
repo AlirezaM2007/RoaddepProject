@@ -34,8 +34,8 @@ void set_role(ReportSystem& rs, string username, string role){
         cout << "Error: User not found." << endl;
         return;
     }
-    if(role != "SUPERVISOR" && role != "APPROVER"){
-        cout << "Error: Role must be SUPERVISOR or APPROVER." << endl;
+    if(role != "SUPERVISOR" && role != "APPROVER" && role != "HOST"){
+        cout << "Error: Role must be SUPERVISOR, APPROVER or HOST." << endl;
         return;
     }
     u->setRole(role);
@@ -133,7 +133,7 @@ int main (){
             cout << endl;
         }
         else if(cmd == "set_role"){
-            cout << "Enter username and role (SUPERVISOR / APPROVER): ";
+            cout << "Enter username and role (SUPERVISOR / APPROVER / HOST): ";
             cin >> a >> b;
             set_role(rs, a, b);
             cout << endl;

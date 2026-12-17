@@ -65,16 +65,10 @@
       "include": false
     }
   ],
-  "users": [
-    {
-      "username": "admin",
-      "pin": "CHANGE-ME-1234",
-      "name": "ناظر عالی",
-      "role": "approver"
-    }
-  ],
+  "users": [],
   "xlsx_command": "",
   "port": 8080,
   "host": "0.0.0.0",
-  "webapp_dir": "../webapp/dist"
+  "webapp_dir": "../webapp/dist",
+  "session_timeout_seconds": 900
 }

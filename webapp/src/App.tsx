@@ -208,7 +208,7 @@ function Modal({ title, children, close, dark }: { title: string; children: Reac
   </dialog>
 }
 
-export default function App() {
+export default function App({ account }: { account?: ReactNode } = {}) {
   const [reports, setReports] = useState<Report[]>(seed)
   const [view, setView] = useState<View>('overview')
   const [dark, setDark] = useState(false)
@@ -277,6 +277,7 @@ export default function App() {
           <div className="flex items-center gap-2">
             <span className="hidden min-h-11 items-center gap-2 rounded-xl bg-[#f3f6fb] px-3 text-sm font-semibold text-muted sm:inline-flex dark:bg-[#192e49] dark:text-[#d4e0f2]"><Icon name="calendar" size={17}/>{weekday.format(today)}، {dateFormat.format(today)}</span>
             <button type="button" className={`${secondary} size-11 p-0`} aria-label="حالت تیره" aria-pressed={dark} onClick={() => setDark(!dark)}><Icon name={dark ? 'sun' : 'moon'} size={19}/></button>
+            {account}
           </div>
           {menu && <div id="mobile-menu" className="w-full rounded-xl bg-[#142b4b] py-2 text-white lg:hidden"><NavButtons view={view} navigate={navigate}/></div>}
         </header>
