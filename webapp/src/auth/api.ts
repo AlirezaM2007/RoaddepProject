@@ -25,7 +25,8 @@ export const tokenStore = {
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) { super(message); this.status = status }
+  body: any   // the JSON the server answered with (reports send { errors, warnings } here)
+  constructor(status: number, message: string, body: any = null) { super(message); this.status = status; this.body = body }
 }
 
 // the server answers in short English messages (like the bank server); the site shows them in Persian
@@ -54,7 +55,7 @@ export const errorText = (message: string) => messages[message] ?? message
 let onUnauthorized: (message: string) => void = () => {}
 export const setUnauthorizedHandler = (handler: (message: string) => void) => { onUnauthorized = handler }
 
-async function request<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const token = tokenStore.get()
@@ -71,7 +72,7 @@ async function request<T>(method: string, path: string, body?: unknown, auth = t
     const message = errorText(json?.error ?? 'خطای نامشخص')
     // a 401 on an authenticated call means the session is gone (expired, logged out elsewhere, user deleted)
     if (response.status === 401 && auth) onUnauthorized(message)
-    throw new ApiError(response.status, message)
+    throw new ApiError(response.status, message, json)
   }
   return json as T
 }

@@ -1,0 +1,253 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ApiError } from '../auth/api'
+import { useSessionUser } from '../auth/AuthContext'
+import { Alert, Icon, Spinner } from '../auth/ui'
+import { reportsApi } from './api'
+import type { Meta, ReportPayload, SubmitResult } from './api'
+import { inputStyle, muted, panel, primary, secondary } from './styles'
+
+// ---------- the form data ----------
+type Act = { type: string; axis: string; km_start: string; km_end: string; side: string; line: string; length: string; width: string; area: string; tons: string; notes: string }
+type Draft = { date: string; contract: string; progress: string; extras: Record<string, string>; acts: Act[] }
+type Result = { sid?: number; errors: string[]; warnings: string[]; queued?: boolean }
+
+const NO_WORK = 'بدون اجرا'
+const extraFields: [string, string][] = [
+  ['hours', 'ساعت کار'], ['weather', 'وضعیت کارگاه و هوا'], ['temp', 'دما (حداکثر/حداقل)'], ['machines', 'ماشین‌آلات فعال'],
+  ['workers', 'نیروی انسانی (نفر)'], ['materials', 'مصالح عمده وارده'], ['safety', 'ایمنی و حوادث'], ['events', 'رویدادها و پیشنهادها'],
+]
+const nf = new Intl.NumberFormat('fa-IR')
+const faDigits = '۰۱۲۳۴۵۶۷۸۹'
+const arDigits = '٠١٢٣٤٥٦٧٨٩'
+const toEn = (s: string) => s.replace(/[۰-۹]/g, c => String(faDigits.indexOf(c))).replace(/[٠-٩]/g, c => String(arDigits.indexOf(c))).replace(/٫/g, '.').trim()
+
+// 12+500 -> 12.5 ; null = empty ; NaN = not a number (same rules as the server)
+function num(value: string): number | null {
+  let t = toEn(value).replace(/,/g, '')
+  if (!t) return null
+  let m = t.match(/^(\d+)\s*\+\s*(\d{1,3})$/)
+  if (m) return Number(m[1]) + Number(m[2]) / 1000
+  t = t.replace(/(\d)\/(?=\d)/g, '$1.')
+  m = t.match(/-?\d+(\.\d+)?/)
+  return m ? Number(m[0]) : NaN
+}
+const valid = (v: number | null): v is number => v !== null && !Number.isNaN(v)
+
+// live hints under each activity (the server checks the same things when you send)
+function hints(a: Act): { text: string; warn: boolean }[] {
+  const ks = num(a.km_start), ke = num(a.km_end), L = num(a.length), W = num(a.width), A = num(a.area), T = num(a.tons)
+  const out: { text: string; warn: boolean }[] = []
+  if (valid(ks) && valid(ke)) {
+    const km = Math.abs(ke - ks) * 1000
+    out.push({ text: `طول از کیلومتراژ: ${nf.format(Math.round(km))} متر`, warn: valid(L) && L > 0 && Math.abs(km - L) / L > 0.1 })
+  }
+  if (valid(L) && valid(W) && L > 0 && W > 0) out.push({ text: `طول × عرض: ${nf.format(Math.round(L * W))} متر مربع`, warn: valid(A) && A > 0 && Math.abs(L * W - A) / A > 0.05 })
+  const area = valid(A) && A > 0 ? A : valid(L) && valid(W) ? L * W : 0
+  if (valid(T) && T > 0 && area > 0) {
+    const thickness = T / area / 2.35 * 100
+    out.push({ text: `ضخامت معادل: ${nf.format(Number(thickness.toFixed(1)))} سانتی‌متر`, warn: thickness < 2 || thickness > 15 })
+  }
+  return out
+}
+
+function todayShamsi(): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+    const get = (type: string) => parts.find(p => p.type === type)!.value
+    return `${get('year')}/${get('month')}/${get('day')}`
+  } catch { return '' }
+}
+const blankAct = (axes: string[]): Act => ({ type: '', axis: axes.length === 1 ? axes[0]! : '', km_start: '', km_end: '', side: '', line: '', length: '', width: '', area: '', tons: '', notes: '' })
+const newDraft = (meta: Meta): Draft => {
+  const c = meta.contracts[0]
+  return { date: todayShamsi(), contract: c?.number ?? '', progress: '', extras: {}, acts: [blankAct(c?.axes ?? [])] }
+}
+const payloadOf = (d: Draft): ReportPayload => ({ date: toEn(d.date), contract: d.contract, progress: toEn(d.progress), activities: d.acts, ...d.extras })
+
+// ---------- small browser storage helpers (a draft per user, and a queue for sends while offline) ----------
+function readJson<T>(key: string, fallback: T): T {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as T : fallback } catch { return fallback }
+}
+function writeJson(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* private mode */ } }
+
+export default function ReportForm({ onSaved, goReports }: { onSaved: () => void; goReports: () => void }) {
+  const user = useSessionUser()
+  const draftKey = `roaddep.draft:${user.username}`
+  const queueKey = `roaddep.queue:${user.username}`
+  const [meta, setMeta] = useState<Meta | null>(null)
+  const [metaError, setMetaError] = useState('')
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<Result | null>(null)
+  const [queued, setQueued] = useState(() => readJson<ReportPayload[]>(queueKey, []).length)
+
+  useEffect(() => {
+    let alive = true
+    reportsApi.meta().then(m => {
+      if (!alive) return
+      setMeta(m)
+      const saved = readJson<Draft | null>(draftKey, null)
+      setDraft(saved && m.contracts.some(c => c.number === saved.contract) && Array.isArray(saved.acts) && saved.acts.length ? saved : newDraft(m))
+    }).catch(e => { if (alive) setMetaError(e instanceof ApiError ? e.message : 'دریافت اطلاعات فرم ممکن نشد.') })
+    return () => { alive = false }
+  }, [draftKey])
+
+  useEffect(() => { if (draft) writeJson(draftKey, draft) }, [draft, draftKey])
+
+  // reports that were written without internet are sent when the connection is back
+  useEffect(() => {
+    let running = false
+    async function flush() {
+      const queue = readJson<ReportPayload[]>(queueKey, [])
+      if (!queue.length || running) return
+      running = true
+      const left: ReportPayload[] = []
+      for (const payload of queue) {
+        try { await reportsApi.submit(payload) }
+        catch (e) { if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401) continue; left.push(payload) }
+      }
+      writeJson(queueKey, left)
+      setQueued(left.length)
+      if (left.length < queue.length) onSaved()
+      running = false
+    }
+    void flush()
+    window.addEventListener('online', flush)
+    return () => window.removeEventListener('online', flush)
+  }, [queueKey, onSaved])
+
+  if (metaError) return <div className="mx-auto max-w-[860px]"><Alert tone="error">{metaError}</Alert></div>
+  if (!meta || !draft) return <div className={`flex items-center justify-center gap-2 py-16 text-sm ${muted}`}><Spinner/>در حال بارگیری فرم…</div>
+  if (!meta.contracts.length) {
+    return <div className={`${panel} mx-auto max-w-[860px] p-6 text-center`}>
+      <h1 className="text-xl font-extrabold">قراردادی برای شما تعریف نشده است</h1>
+      <p className={`mt-2 text-sm ${muted}`}>از ادمین بخواهید قرارداد را به حساب شما اضافه کند.</p>
+    </div>
+  }
+
+  const contract = meta.contracts.find(c => c.number === draft.contract) ?? meta.contracts[0]!
+  const setGeneral = (key: 'date' | 'progress', value: string) => setDraft(d => d && { ...d, [key]: value })
+  const setContract = (number: string) => setDraft(d => {
+    if (!d) return d
+    const axes = meta.contracts.find(c => c.number === number)?.axes ?? []
+    return { ...d, contract: number, acts: d.acts.map(a => ({ ...a, axis: axes.length === 1 ? axes[0]! : '' })) }
+  })
+  const setAct = (index: number, key: keyof Act, value: string) => setDraft(d => d && { ...d, acts: d.acts.map((a, i) => i === index ? { ...a, [key]: value } : a) })
+  const setExtra = (key: string, value: string) => setDraft(d => d && { ...d, extras: { ...d.extras, [key]: value } })
+  const addAct = () => setDraft(d => d && { ...d, acts: [...d.acts, blankAct(contract.axes)] })
+  const removeAct = (index: number) => setDraft(d => d && { ...d, acts: d.acts.filter((_, i) => i !== index) })
+
+  async function send(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy || !draft || !meta) return
+    setBusy(true); setResult(null)
+    const payload = payloadOf(draft)
+    try {
+      const response: SubmitResult = await reportsApi.submit(payload)
+      setDraft(newDraft(meta))
+      setResult({ sid: response.sid ?? undefined, errors: [], warnings: response.warnings ?? [] })
+      onSaved()
+      window.scrollTo(0, 0)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 0) {
+        const queue = [...readJson<ReportPayload[]>(queueKey, []), payload]
+        writeJson(queueKey, queue); setQueued(queue.length)
+        setDraft(newDraft(meta))
+        setResult({ errors: [], warnings: [], queued: true })
+        window.scrollTo(0, 0)
+      } else if (err instanceof ApiError) {
+        const body = (err.body ?? {}) as Partial<SubmitResult>
+        setResult({ errors: body.errors?.length ? body.errors : [err.message], warnings: body.warnings ?? [] })
+        window.scrollTo(0, 0)
+      }
+    } finally { setBusy(false) }
+  }
+
+  const label = 'grid gap-1.5 text-sm font-semibold'
+  const select = (value: string, onChange: (v: string) => void, options: string[], placeholder = 'انتخاب کنید') =>
+    <select className={inputStyle} value={value} onChange={e => onChange(e.target.value)}><option value="">{placeholder}</option>{options.map(o => <option key={o} value={o}>{o}</option>)}</select>
+
+  return (
+    <form onSubmit={send} noValidate className="mx-auto max-w-[860px] space-y-5">
+      <div>
+        <h1 className="text-2xl font-extrabold">ثبت گزارش روزانه</h1>
+        <p className={`mt-1 text-sm ${muted}`}>اطلاعات گزارش روز را وارد کنید. بعد از ارسال، گزارش برای تأیید ادمین می‌رود.</p>
+      </div>
+
+      {result?.sid !== undefined && <div className="grid gap-2">
+        <Alert tone="success">گزارش ثبت شد (شماره {nf.format(result.sid)}) و در انتظار تأیید ادمین است.</Alert>
+        {result.warnings.length > 0 && <Alert tone="warning">{result.warnings.join(' — ')}</Alert>}
+        <div><button type="button" className={secondary} onClick={goReports}>مشاهده گزارش‌ها</button></div>
+      </div>}
+      {result?.queued && <Alert tone="warning">اتصال برقرار نیست. گزارش روی همین دستگاه ذخیره شد و پس از اتصال خودکار ارسال می‌شود.</Alert>}
+      {result && result.errors.length > 0 && <div className="grid gap-2">
+        <Alert tone="error">{result.errors.length === 1 ? result.errors[0] : 'گزارش ثبت نشد. این موارد را اصلاح کنید:'}</Alert>
+        {result.errors.length > 1 && <ul className="list-disc space-y-1 ps-6 text-sm font-semibold text-[#8f1f19] dark:text-[#ffb4ae]">{result.errors.map(x => <li key={x}>{x}</li>)}</ul>}
+        {result.warnings.length > 0 && <Alert tone="warning">{result.warnings.join(' — ')}</Alert>}
+      </div>}
+      {queued > 0 && !result?.queued && <Alert tone="warning">{nf.format(queued)} گزارش در صف ارسال است و با برقراری اتصال فرستاده می‌شود.</Alert>}
+
+      <section className={`${panel} grid gap-4 p-4 sm:p-5`}>
+        <h2 className="text-lg font-extrabold">اطلاعات کلی</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className={label}>تاریخ (شمسی)<input dir="ltr" inputMode="numeric" className={`${inputStyle} text-left`} value={draft.date} placeholder="1405/09/04" onChange={e => setGeneral('date', e.target.value)}/></label>
+          <label className={label}>پیشرفت فیزیکی (٪)<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={draft.progress} placeholder="84" onChange={e => setGeneral('progress', e.target.value)}/></label>
+        </div>
+        <div className="grid gap-1.5">
+          <label className={label}>قرارداد
+            <select className={inputStyle} value={contract.number} onChange={e => setContract(e.target.value)}>{meta.contracts.map(c => <option key={c.number} value={c.number}>{c.number}</option>)}</select>
+          </label>
+          <span className={`text-xs ${muted}`}>{contract.title}{contract.contractor ? ` — ${contract.contractor}` : ''}</span>
+        </div>
+      </section>
+
+      <h2 className={`px-1 text-sm font-bold ${muted}`}>فعالیت‌های امروز</h2>
+      {draft.acts.map((a, i) => {
+        const noWork = a.type === NO_WORK
+        const needsKm = meta.activities.find(x => x.name === a.type)?.include
+        const live = hints(a)
+        return <section key={i} className={`${panel} grid gap-4 p-4 sm:p-5`} aria-label={`فعالیت ${nf.format(i + 1)}`}>
+          <div className="flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-full bg-brand text-sm font-bold text-white">{nf.format(i + 1)}</span>
+            <h3 className="flex-1 text-base font-extrabold">فعالیت</h3>
+            {draft.acts.length > 1 && <button type="button" className={`${secondary} size-10 min-h-10 p-0`} aria-label={`حذف فعالیت ${nf.format(i + 1)}`} onClick={() => removeAct(i)}><Icon name="trash" size={18}/></button>}
+          </div>
+          <label className={label}>نوع فعالیت <span className="sr-only">(الزامی)</span>
+            {select(a.type, v => setAct(i, 'type', v), [...meta.activities.map(x => x.name), NO_WORK])}
+          </label>
+          {a.type && !noWork && <>
+            <label className={label}>محور {select(a.axis, v => setAct(i, 'axis', v), contract.axes)}</label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className={label}>کیلومتر شروع{needsKm ? ' *' : ''}<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={a.km_start} placeholder="12+500" onChange={e => setAct(i, 'km_start', e.target.value)}/></label>
+              <label className={label}>کیلومتر پایان{needsKm ? ' *' : ''}<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={a.km_end} placeholder="12.76" onChange={e => setAct(i, 'km_end', e.target.value)}/></label>
+            </div>
+            <p className={`-mt-2 text-xs ${muted}`}>کیلومتراژ را به‌صورت 12+500 یا 12.5 بنویسید.</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className={label}>سمت {select(a.side, v => setAct(i, 'side', v), meta.sides)}</label>
+              <label className={label}>خط {select(a.line, v => setAct(i, 'line', v), meta.lines)}</label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className={label}>طول (متر)<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={a.length} onChange={e => setAct(i, 'length', e.target.value)}/></label>
+              <label className={label}>عرض متوسط (متر)<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={a.width} onChange={e => setAct(i, 'width', e.target.value)}/></label>
+              <label className={label}>سطح (متر مربع)<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={a.area} onChange={e => setAct(i, 'area', e.target.value)}/></label>
+              <label className={label}>آسفالت (تن)<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={a.tons} onChange={e => setAct(i, 'tons', e.target.value)}/></label>
+            </div>
+          </>}
+          <label className={label}>توضیح{noWork ? ' (دلیل بدون اجرا)' : ''}<input className={inputStyle} value={a.notes} onChange={e => setAct(i, 'notes', e.target.value)}/></label>
+          {live.length > 0 && <div className="flex flex-wrap gap-2" aria-live="polite">{live.map(h =>
+            <span key={h.text} className={`rounded-full px-3 py-1 text-xs font-bold ${h.warn ? 'bg-[#fff3d8] text-[#805008]' : 'bg-[#e6eefc] text-[#1d4ed8]'}`}>{h.warn ? '⚠ ' : ''}{h.text}</span>)}</div>}
+        </section>
+      })}
+      <button type="button" className={`${secondary} w-full`} onClick={addAct}><Icon name="plus" size={18}/>افزودن فعالیت</button>
+
+      <h2 className={`px-1 text-sm font-bold ${muted}`}>سایر اطلاعات (اختیاری)</h2>
+      <section className={`${panel} grid gap-4 p-4 sm:grid-cols-2 sm:p-5`}>
+        {extraFields.map(([key, title]) => <label key={key} className={label}>{title}<input className={inputStyle} value={draft.extras[key] ?? ''} onChange={e => setExtra(key, e.target.value)}/></label>)}
+      </section>
+
+      <p className={`text-center text-xs ${muted}`}>پیش‌نویس به‌صورت خودکار روی همین دستگاه ذخیره می‌شود.</p>
+      <button type="submit" disabled={busy} className={`${primary} w-full`}>{busy ? <><Spinner/>در حال ارسال…</> : 'ثبت و ارسال گزارش'}</button>
+    </form>
+  )
+}

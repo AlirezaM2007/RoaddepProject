@@ -20,6 +20,8 @@ const icons = {
   search: <><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></>,
   refresh: <path d="M20 5v5h-5M4 19v-5h5M5.6 9A7.5 7.5 0 0 1 19 7l1 3M18.4 15A7.5 7.5 0 0 1 5 17l-1-3"/>,
   chevron: <path d="m6 9 6 6 6-6"/>,
+  plus: <path d="M12 5v14M5 12h14"/>,
+  trash: <path d="M4 7h16M9 7V4.5h6V7m3 0-1 13H7L6 7m4 4v6m4-6v6"/>,
   road: <path d="M8 3 4 21M16 3l4 18M12 4v3m0 4v3m0 4v3"/>,
 }
 export type IconName = keyof typeof icons

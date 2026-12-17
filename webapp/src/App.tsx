@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import mark from '../public/icon-512.png?url'
+import { useSessionUser } from './auth/AuthContext'
+import { ApiError } from './auth/api'
+import { reportsApi } from './reports/api'
+import type { ApiReport } from './reports/api'
+import ReportDetails from './reports/ReportDetails'
+import ReportForm from './reports/ReportForm'
 
 const icons = {
   grid: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></>,
@@ -32,27 +38,18 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 const statuses = {
   approved: { label: 'تأیید شده', color: '#14896f', badge: 'bg-[#e4f7ef] text-[#11604e]', dot: 'bg-[#14896f]' },
   review: { label: 'در انتظار بررسی', color: '#e8a628', badge: 'bg-[#fff3d8] text-[#805008]', dot: 'bg-[#d89416]' },
-  draft: { label: 'پیش‌نویس', color: '#8394af', badge: 'bg-[#ecf0f7] text-[#435675]', dot: 'bg-[#8394af]' },
+  rejected: { label: 'نیازمند اصلاح', color: '#d6584f', badge: 'bg-[#fdeceb] text-[#8f1f19]', dot: 'bg-[#d6584f]' },
 }
 type Status = keyof typeof statuses
-type Report = { id: number; title: string; unit: string; date: string; status: Status; notes: string }
-type View = 'overview' | 'reports' | 'analysis'
+type Report = { id: number; title: string; unit: string; date: string; status: Status; api: ApiReport }
+type View = 'overview' | 'reports' | 'analysis' | 'new'
 const statusKeys = Object.keys(statuses) as Status[]
-const nav: { title: string; icon: IconName; view: View | 'new' }[] = [
+const nav: { title: string; icon: IconName; view: View }[] = [
   { title: 'نمای کلی', icon: 'grid', view: 'overview' },
   { title: 'همه گزارش‌ها', icon: 'file', view: 'reports' },
   { title: 'ثبت گزارش جدید', icon: 'plusFile', view: 'new' },
   { title: 'آمار و تحلیل', icon: 'chart', view: 'analysis' },
 ]
-const subjects = [
-  ['بازدید از ساختمان مرکزی', 'امور اجرایی'],
-  ['بررسی تجهیزات و تأسیسات', 'پشتیبانی'],
-  ['ارزیابی روند پاسخگویی', 'خدمات اداری'],
-  ['پایش ایمنی محیط کار', 'حراست'],
-  ['بررسی نظافت فضاهای عمومی', 'خدمات اداری'],
-  ['نظارت بر ورود و خروج مراجعان', 'حراست'],
-]
-const units = [...new Set(subjects.map(([, unit]) => unit))]
 const nf = new Intl.NumberFormat('fa-IR')
 const dateFormat = new Intl.DateTimeFormat('fa-IR', { day: 'numeric', month: 'long', year: 'numeric' })
 const weekday = new Intl.DateTimeFormat('fa-IR', { weekday: 'long' })
@@ -60,14 +57,18 @@ const shortWeekday = new Intl.DateTimeFormat('fa-IR', { weekday: 'short' })
 function daysAgo(n: number) { const date = new Date(); date.setDate(date.getDate() - n); return date }
 function dateKey(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
 function showDate(date: string) { return dateFormat.format(new Date(`${date}T12:00:00`)) }
-function seed() {
-  let index = 0
-  return [4, 6, 3, 5, 2, 3, 1].flatMap((count, day) => Array.from({ length: count }, () => {
-    const i = index++
-    const [title, unit] = subjects[i % subjects.length]!
-    const status: Status = [1, 5, 9, 14, 19, 22].includes(i) ? 'review' : [3, 8, 16, 23].includes(i) ? 'draft' : 'approved'
-    return { id: 1048 - i, title, unit, date: dateKey(daysAgo(day)), status, notes: 'این گزارش نمونه برای نمایش روند ثبت و پیگیری گزارش‌های نظارتی در سامانه است.' }
-  }))
+// every page has its own address (#/new, #/reports ...), so browser back works and a page can be opened in a new browser tab
+const views: View[] = ['overview', 'reports', 'analysis', 'new']
+function viewFromHash(): View {
+  const name = window.location.hash.replace(/^#\/?/, '')
+  return views.find(view => view === name) ?? 'overview'
+}
+const rowStatus: Record<string, Status | undefined> = { pending: 'review', approved: 'approved', rejected: 'rejected' }
+// one report from the server -> one row of the dashboard (cancelled / replaced reports are not shown)
+function toRow(report: ApiReport): Report | null {
+  const status = rowStatus[report.status]
+  if (!status) return null
+  return { id: report.id, title: `قرارداد ${report.contract} · ${report.date}`, unit: report.supervisor, date: report.created.slice(0, 10) || dateKey(new Date()), status, api: report }
 }
 
 const panel = 'rounded-2xl border border-line bg-white shadow-[0_2px_5px_#142b4b06] dark:border-[#294058] dark:bg-[#14253d]'
@@ -176,10 +177,10 @@ function Breakdown({ counts, total, onSelect }: { counts: Record<Status, number>
   </section>
 }
 
-function ReportTable({ rows, open }: { rows: Report[]; open: (report: Report) => void }) {
+function ReportTable({ rows, open, empty }: { rows: Report[]; open: (report: Report) => void; empty: string }) {
   return <table className="w-full table-fixed border-collapse text-start text-sm">
     <thead className="bg-[#f5f8fd] text-muted dark:bg-[#192e49] dark:text-[#bac9df]">
-      <tr><th scope="col" className="w-[47%] px-3 py-3 text-start sm:w-[36%] sm:px-5">عنوان گزارش</th><th scope="col" className="hidden w-[19%] px-2 text-start sm:table-cell">واحد نظارتی</th><th scope="col" className="hidden w-[18%] px-2 text-start md:table-cell">تاریخ ثبت</th><th scope="col" className="px-1 text-start">وضعیت</th><th scope="col" className="w-12 text-center sm:w-16"><span className="sr-only">جزئیات</span></th></tr>
+      <tr><th scope="col" className="w-[47%] px-3 py-3 text-start sm:w-[36%] sm:px-5">عنوان گزارش</th><th scope="col" className="hidden w-[19%] px-2 text-start sm:table-cell">ناظر</th><th scope="col" className="hidden w-[18%] px-2 text-start md:table-cell">تاریخ ثبت</th><th scope="col" className="px-1 text-start">وضعیت</th><th scope="col" className="w-12 text-center sm:w-16"><span className="sr-only">جزئیات</span></th></tr>
     </thead>
     <tbody>
       {rows.map(report => <tr key={report.id} className="border-t border-line dark:border-[#294058]">
@@ -188,7 +189,7 @@ function ReportTable({ rows, open }: { rows: Report[]; open: (report: Report) =>
         <td className="px-1"><Badge status={report.status}/></td>
         <td className="text-center"><button type="button" onClick={() => open(report)} aria-label={`مشاهده ${report.title}`} className="inline-grid size-11 place-items-center rounded-lg text-brand hover:bg-[#edf3ff] dark:text-[#b0ceff] dark:hover:bg-[#203652]"><Icon name="eye" size={19}/></button></td>
       </tr>)}
-      {!rows.length && <tr><td colSpan={5} className="py-10 text-center text-muted dark:text-[#bac9df]">گزارشی با این مشخصات پیدا نشد.</td></tr>}
+      {!rows.length && <tr><td colSpan={5} className="py-10 text-center text-muted dark:text-[#bac9df]">{empty}</td></tr>}
     </tbody>
   </table>
 }
@@ -209,52 +210,58 @@ function Modal({ title, children, close, dark }: { title: string; children: Reac
 }
 
 export default function App({ account }: { account?: ReactNode } = {}) {
-  const [reports, setReports] = useState<Report[]>(seed)
-  const [view, setView] = useState<View>('overview')
+  const user = useSessionUser()
+  const isAdmin = user.role !== 'supervisor'
+  const [reports, setReports] = useState<Report[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [view, setView] = useState<View>(viewFromHash)
   const [dark, setDark] = useState(false)
   const [menu, setMenu] = useState(false)
   const [range, setRange] = useState(7)
   const [filter, setFilter] = useState<Status | 'all'>('all')
   const [query, setQuery] = useState('')
-  const [modal, setModal] = useState<'new' | Report | null>(null)
+  const [modal, setModal] = useState<Report | null>(null)
   const [notice, setNotice] = useState('')
-  const counts = { approved: 0, review: 0, draft: 0 }
+  const counts = { approved: 0, review: 0, rejected: 0 }
   for (const report of reports) counts[report.status]++
   const viewTitle = nav.find(item => item.view === view)!.title
   const sorted = [...reports].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
-  const filtered = sorted.filter(report => (filter === 'all' || report.status === filter) && `${report.title} ${report.unit}`.includes(query.trim()))
+  const search = query.trim().replace(/[۰-۹]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))
+  const filtered = sorted.filter(report => (filter === 'all' || report.status === filter) && `${report.title} ${report.unit}`.includes(search))
   const today = new Date()
 
-  function navigate(to: View | 'new') {
-    setMenu(false)
-    if (to === 'new') { setModal('new'); return }
-    if (to === 'reports') { setFilter('all'); setQuery('') }
-    setView(to)
-    window.scrollTo(0, 0)
-  }
+  // real reports from the server: a user sees their own, admins and the host see everyone's
+  const load = useCallback(async () => {
+    try {
+      const list = await reportsApi.list(isAdmin ? 'all' : 'mine')
+      setReports(list.map(toRow).filter((row): row is Report => row !== null))
+      setLoadError('')
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) setLoadError(e instanceof ApiError ? e.message : 'دریافت گزارش‌ها ممکن نشد.')
+    } finally { setLoading(false) }
+  }, [isAdmin])
+  useEffect(() => { if (view !== 'new') void load() }, [load, view])
 
-  function saveReport(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const data = new FormData(e.currentTarget)
-    const title = String(data.get('title')).trim()
-    const notes = String(data.get('notes')).trim()
-    if (!title || !notes) {
-      const field = e.currentTarget.elements.namedItem(!title ? 'title' : 'notes') as HTMLInputElement | HTMLTextAreaElement
-      field.setCustomValidity('لطفاً این فیلد را وارد کنید.')
-      field.reportValidity()
-      return
-    }
-    setReports(previous => [{ id: Math.max(1000, ...previous.map(report => report.id)) + 1, title, notes, unit: String(data.get('unit')), status: data.get('status') as Status, date: dateKey(new Date()) }, ...previous])
-    setModal(null)
-    navigate('reports')
-    setNotice('گزارش در همین نشست ثبت شد.')
+  useEffect(() => {
+    const onHash = () => { setView(viewFromHash()); setMenu(false); window.scrollTo(0, 0) }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  function navigate(to: View) {
+    setMenu(false)
+    setNotice('')
+    if (to === 'reports') { setFilter('all'); setQuery('') }
+    if (window.location.hash === `#/${to}`) window.scrollTo(0, 0)
+    else window.location.hash = `#/${to}`
   }
 
   const metrics: { label: string; value: number; icon: IconName; tone: string; detail: string }[] = [
-    { label: 'کل گزارش‌ها', value: reports.length, icon: 'file', tone: 'bg-[#eaf1ff] text-[#2459b9]', detail: 'گزارش در سامانه' },
+    { label: 'کل گزارش‌ها', value: reports.length, icon: 'file', tone: 'bg-[#eaf1ff] text-[#2459b9]', detail: isAdmin ? 'گزارش در سامانه' : 'گزارش‌های شما' },
     { label: 'گزارش‌های تأیید شده', value: counts.approved, icon: 'check', tone: 'bg-[#e5f7ef] text-[#10654f]', detail: 'بررسی تکمیل شده' },
     { label: 'در انتظار بررسی', value: counts.review, icon: 'clock', tone: 'bg-[#fff3d8] text-[#805008]', detail: 'نیازمند پیگیری' },
-    { label: 'پیش‌نویس‌ها', value: counts.draft, icon: 'edit', tone: 'bg-[#eef0fc] text-[#4d549f]', detail: 'آماده تکمیل گزارش' },
+    { label: 'نیازمند اصلاح', value: counts.rejected, icon: 'edit', tone: 'bg-[#fdeceb] text-[#8f1f19]', detail: 'برگشت‌خورده برای اصلاح' },
   ]
   return (
     <div dir="rtl" lang="fa" data-theme={dark ? 'dark' : 'light'} className="min-h-screen bg-canvas text-ink dark:bg-[#0d192b] dark:text-[#eaf1ff]">
@@ -264,9 +271,6 @@ export default function App({ account }: { account?: ReactNode } = {}) {
         </div>
         <p className="px-6 pb-2 pt-7 text-sm font-semibold text-[#b8cbe5]">منوی اصلی</p>
         <NavButtons view={view} navigate={navigate}/>
-        <div className="mt-auto p-4">
-          <div className="flex items-center gap-3 rounded-xl border border-[#355377] bg-[#1c385c] p-3"><span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#2a4a75] text-[#d9e8ff]"><Icon name="shield"/></span><div><p className="text-sm font-bold">نسخه نمایشی</p><p className="text-sm text-[#c5d4eb]">داده‌های همین نشست</p></div></div>
-        </div>
       </div>
       <div className="lg:mr-[244px] xl:mr-[256px]">
         <header className="relative z-10 flex min-h-[70px] flex-wrap items-center justify-between gap-x-2 border-b border-line bg-white px-4 sm:px-7 dark:border-[#294058] dark:bg-[#14253d]">
@@ -283,17 +287,18 @@ export default function App({ account }: { account?: ReactNode } = {}) {
         </header>
         <main className="mx-auto max-w-[1550px] space-y-5 px-4 py-5 sm:px-7 sm:py-6 xl:px-8">
           {notice && <p role="status" className="rounded-xl border border-[#badfce] bg-[#e5f7ef] px-4 py-2 text-sm font-bold text-[#11604e]">{notice}</p>}
+          {view === 'new' ? <ReportForm onSaved={load} goReports={() => navigate('reports')}/> : <>
           {view === 'overview' ? <section className="relative isolate overflow-hidden rounded-[20px] bg-linear-to-l from-[#1e3f75] via-[#234d90] to-[#142e59] px-5 py-5 text-white sm:px-7">
             <HeroArt/>
             <div className="relative max-w-full sm:max-w-[65%]">
               <p className="inline-flex items-center gap-2 rounded-full border border-[#86aae1] bg-[#365b95] px-2.5 py-0.5 text-xs font-bold text-white"><span className="size-1.5 rounded-full bg-[#97c3ff]"/>داشبورد نظارت</p>
               <h1 className="mt-2 text-[25px] leading-tight font-extrabold sm:text-[32px]">سامانه گزارش روزانه نظارت</h1>
               <p className="mt-2 text-sm leading-relaxed text-[#e2edff]">ثبت، پیگیری و تحلیل گزارش‌های نظارتی در یک نگاه</p>
-              <button type="button" onClick={() => { setNotice(''); setModal('new') }} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-extrabold text-[#1a468f] transition-colors hover:bg-[#e6efff]"><Icon name="plus" size={18}/>ثبت گزارش جدید</button>
+              <button type="button" onClick={() => navigate('new')} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-extrabold text-[#1a468f] transition-colors hover:bg-[#e6efff]"><Icon name="plus" size={18}/>ثبت گزارش جدید</button>
             </div>
           </section> : <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h1 className="text-2xl font-extrabold">{viewTitle}</h1><p className="mt-1 text-sm text-muted dark:text-[#bac9df]">{view === 'analysis' ? 'روند ثبت و وضعیت گزارش‌های نظارتی' : 'جستجو و مشاهده گزارش‌های روزانه'}</p></div>
-            {view === 'reports' && <button type="button" className={primary} onClick={() => setModal('new')}><Icon name="plus" size={18}/>ثبت گزارش جدید</button>}
+            {view === 'reports' && <button type="button" className={primary} onClick={() => navigate('new')}><Icon name="plus" size={18}/>ثبت گزارش جدید</button>}
           </div>}
           {view !== 'reports' && <>
             <section aria-label="خلاصه گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
@@ -310,41 +315,28 @@ export default function App({ account }: { account?: ReactNode } = {}) {
               {view === 'overview' ? <button type="button" className={secondary} onClick={() => navigate('reports')}>مشاهده همه<Icon name="arrow" size={17}/></button> :
                 <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                   <label className="relative min-w-0 flex-1">
-                    <span className="sr-only">جستجوی عنوان یا واحد</span><span className="pointer-events-none absolute start-3 top-3 text-muted dark:text-[#bac9df]"><Icon name="search" size={18}/></span>
-                    <input className={`${inputStyle} ps-9`} value={query} placeholder="عنوان یا واحد" onChange={e => setQuery(e.target.value)}/>
+                    <span className="sr-only">جستجوی قرارداد، تاریخ یا ناظر</span><span className="pointer-events-none absolute start-3 top-3 text-muted dark:text-[#bac9df]"><Icon name="search" size={18}/></span>
+                    <input className={`${inputStyle} ps-9`} value={query} placeholder="قرارداد، تاریخ یا ناظر" onChange={e => setQuery(e.target.value)}/>
                   </label>
                   <label><span className="sr-only">فیلتر وضعیت</span><select value={filter} onChange={e => setFilter(e.target.value as Status | 'all')} className={inputStyle}><option value="all">همه وضعیت‌ها</option>{statusKeys.map(status => <option key={status} value={status}>{statuses[status].label}</option>)}</select></label>
                 </div>}
             </div>
-            <ReportTable rows={view === 'overview' ? sorted.slice(0, 4) : filtered} open={setModal}/>
+            <ReportTable rows={view === 'overview' ? sorted.slice(0, 4) : filtered} open={setModal} empty={loading ? 'در حال بارگیری…' : loadError || (reports.length ? 'گزارشی با این مشخصات پیدا نشد.' : 'هنوز گزارشی ثبت نشده است. با «ثبت گزارش جدید» شروع کنید.')}/>
           </section>}
-          <footer className="pb-1 text-center text-sm text-muted dark:text-[#bac9df]">نسخه نمایشی سامانه نظارت · تغییرات پس از بارگذاری مجدد باقی نمی‌مانند.</footer>
+          </>}
         </main>
       </div>
-      {modal && <Modal title={modal === 'new' ? 'ثبت گزارش جدید' : 'جزئیات گزارش'} dark={dark} close={() => setModal(null)}>
-        {modal === 'new' ? <form onSubmit={saveReport} className="grid gap-4">
-          <label className="grid gap-1.5 text-sm font-semibold">عنوان گزارش<input required maxLength={100} name="title" className={inputStyle} placeholder="مثلاً بازدید از ساختمان مرکزی" onInput={e => e.currentTarget.setCustomValidity('')}/></label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1.5 text-sm font-semibold">واحد نظارتی<select name="unit" className={inputStyle}>{units.map(unit => <option key={unit}>{unit}</option>)}</select></label>
-            <label className="grid gap-1.5 text-sm font-semibold">وضعیت<select name="status" className={inputStyle} defaultValue="review"><option value="review">در انتظار بررسی</option><option value="draft">پیش‌نویس</option></select></label>
-          </div>
-          <label className="grid gap-1.5 text-sm font-semibold">شرح گزارش<textarea required name="notes" rows={4} maxLength={1500} className={inputStyle} onInput={e => e.currentTarget.setCustomValidity('')}/></label>
-          <p className="text-sm text-muted dark:text-[#bac9df]">گزارش فقط در همین نشست نمایشی باقی می‌ماند.</p>
-          <div className="flex gap-2"><button className={primary} type="submit">ذخیره گزارش</button><button className={secondary} type="button" onClick={() => setModal(null)}>انصراف</button></div>
-        </form> : <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3"><h3 className="break-words text-lg font-bold">{modal.title}</h3><Badge status={modal.status}/></div>
-          <dl className="flex flex-wrap gap-4 text-sm text-muted dark:text-[#bac9df]"><div><dt className="font-bold">واحد نظارتی</dt><dd>{modal.unit}</dd></div><div><dt className="font-bold">تاریخ ثبت</dt><dd>{showDate(modal.date)}</dd></div><div><dt className="font-bold">شماره گزارش</dt><dd>{nf.format(modal.id)}</dd></div></dl>
-          <p className="whitespace-pre-wrap rounded-xl bg-[#f3f6fb] p-4 text-sm [overflow-wrap:anywhere] dark:bg-[#192e49]">{modal.notes}</p>
-        </div>}
+      {modal && <Modal title="جزئیات گزارش" dark={dark} close={() => setModal(null)}>
+        <ReportDetails report={modal.api} badge={<Badge status={modal.status}/>} isAdmin={isAdmin} onChanged={message => { setModal(null); setNotice(message); void load() }}/>
       </Modal>}
     </div>
   )
 }
 
-function NavButtons({ view, navigate }: { view: View; navigate: (view: View | 'new') => void }) {
+function NavButtons({ view, navigate }: { view: View; navigate: (view: View) => void }) {
   return <nav aria-label="ناوبری اصلی" className="space-y-1.5 px-3.5">
-    {nav.map(item => <button type="button" key={item.view} onClick={() => navigate(item.view)} aria-current={view === item.view ? 'page' : undefined} className={`flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 text-start text-sm font-semibold transition-colors ${view === item.view ? 'border-[#486ea6] bg-[#284b7d] text-white' : 'border-transparent text-[#d4e0f3] hover:bg-[#1d395d]'}`}>
+    {nav.map(item => <a key={item.view} href={`#/${item.view}`} onClick={e => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(item.view) }} aria-current={view === item.view ? 'page' : undefined} className={`flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 text-start text-sm font-semibold transition-colors ${view === item.view ? 'border-[#486ea6] bg-[#284b7d] text-white' : 'border-transparent text-[#d4e0f3] hover:bg-[#1d395d]'}`}>
       <Icon name={item.icon}/><span className="flex-1">{item.title}</span>{view === item.view && <span aria-hidden="true" className="size-1.5 rounded-full bg-[#9fc7ff]"/>}
-    </button>)}
+    </a>)}
   </nav>
 }

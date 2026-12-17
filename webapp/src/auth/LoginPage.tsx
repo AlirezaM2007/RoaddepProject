@@ -101,7 +101,7 @@ export default function LoginPage({ notice }: { notice?: string }) {
 
               {mode === 'signup' && <label className="grid gap-1.5 text-sm font-semibold">نام و نام خانوادگی
                 <span className="relative"><span className="pointer-events-none absolute start-3 top-3 text-muted"><Icon name="user" size={18}/></span>
-                  <input className={`${inputStyle} ps-10`} value={fullName} maxLength={80} autoComplete="name" placeholder="مثلاً محمدرضا شبیری" onChange={e => setFullName(e.target.value)}/></span>
+                  <input className={`${inputStyle} ps-10`} value={fullName} maxLength={80} autoComplete="name" placeholder="نام و نام خانوادگی" onChange={e => setFullName(e.target.value)}/></span>
               </label>}
 
               <label className="grid gap-1.5 text-sm font-semibold">نام کاربری
