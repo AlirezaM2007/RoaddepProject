@@ -17,15 +17,11 @@ void list_users(ReportSystem& rs){
         return;
     }
     for(int i=0;i<users.size();i++){
-        cout << users[i]->getUsername() << " | " << users[i]->getFullName() << " | " << users[i]->getRole() << " | Contracts: ";
-        vector<string> cs = users[i]->getContracts();
-        if(cs.empty()){
-            cout << "all";
+        cout << users[i]->getUsername() << " | " << users[i]->getFullName() << " | " << users[i]->getRole();
+        if(users[i]->getRole() == "SUPERVISOR"){
+            cout << " | Admin: " << (users[i]->getAdminUsername().empty() ? "-" : users[i]->getAdminUsername());
         }
-        for(int j=0;j<cs.size();j++){
-            cout << (j ? "," : "") << cs[j];
-        }
-        cout << endl;
+        cout << " | Phone: " << (users[i]->getPhone().empty() ? "-" : users[i]->getPhone()) << endl;
     }
 }
 void set_role(ReportSystem& rs, string username, string role){
@@ -43,25 +39,8 @@ void set_role(ReportSystem& rs, string username, string role){
     cout << username << " is now " << role << "." << endl;
 }
 void set_contracts(ReportSystem& rs, string username, string list){
-    User* u = rs.findUser(username);
-    if(u == nullptr){
-        cout << "Error: User not found." << endl;
-        return;
-    }
-    vector<string> cs;
-    if(list != "all"){
-        stringstream ss(list);
-        string item;
-        while(getline(ss, item, ',')){
-            item = removeSpaces(normalizeText(item));
-            if(!item.empty()){
-                cs.push_back(item);
-            }
-        }
-    }
-    u->setContracts(cs);
-    rs.saveUsers();
-    cout << "Contracts updated." << endl;
+    // contracts are written by the host in the site (Contracts page); each contract names its resident supervisor
+    cout << "Contracts are managed by the host in the site now (Contracts page)." << endl;
 }
 void set_password(ReportSystem& rs, string username, string password){
     User* u = rs.findUser(username);

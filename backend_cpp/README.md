@@ -13,6 +13,8 @@
 ## ورود و نقش‌ها
 مسیرهای ورود مثل سرور بانک‌اند: `POST /auth/signup` (201) ← `POST /auth/login` (توکن + `expires_in`) ← هدر `Authorization: Bearer ...` ← `POST /auth/logout` ، و `GET /users/me`.
 پاسخ‌ها `{"ok":true,"message":...,"data":...}` یا `{"ok":false,"error":...}` هستند. نقش‌ها: `supervisor` (کاربر) ، `approver` (ادمین) ، `host` (هاست).
+هر ناظر مقیم زیر نظر یک ناظر عالی است و فقط روی قراردادهای نام‌برده برای خودش گزارش می‌دهد؛ ناظر عالی فقط گزارش‌های زیردستان خودش را می‌بیند.
+مسیرهای مدیریت (فقط هاست): `POST /api/users/create` ، `POST /api/users/update` ، `GET /api/contracts` ، `POST /api/contracts/create|update|delete`. فایل‌ها: `users.json` ، `reports.json` ، `contracts.json`.
 هاست فقط با `./admin` و دستور `set_role <username> HOST` ساخته می‌شود؛ ادمین‌ها را هاست از داخل سایت می‌سازد (`POST /api/users/update` با `role`).
 
 ## فایل‌ها

@@ -168,6 +168,40 @@ json userJson(User* u) {
     return {{"username", u->getUsername()}, {"full_name", u->getFullName()}, {"role", lowerText(u->getRole())}};
 }
 
+// status code for the short English error messages of the core
+int errorStatus(const string& e) {
+    if (e == "User not found" || e == "Contract not found") return 404;
+    if (e == "Access denied") return 403;
+    if (startsWith(e, "User already") || startsWith(e, "Contract already") || e == "Contract has reports" ||
+        e == "National code already registered" || startsWith(e, "Unassign")) return 409;
+    return 422;
+}
+
+// axes can arrive as a list, or as one text separated by new lines / commas
+vector<string> axesFrom(const json& v) {
+    vector<string> out;
+    if (v.is_array()) {
+        for (const auto& a : v) out.push_back(jsonText(a));
+    }
+    else if (v.is_string()) {
+        string cur;
+        for (char ch : v.get<string>()) {
+            if (ch == '\n' || ch == ',') { out.push_back(cur); cur.clear(); }
+            else cur += ch;
+        }
+        out.push_back(cur);
+    }
+    return out;
+}
+
+json contractJson(ReportSystem& rs, const Contract& c) {
+    User* s = rs.findUser(c.supervisorUsername);
+    User* a = rs.adminOf(s);
+    return {{"number", c.number}, {"title", c.title}, {"axes", c.axes}, {"contractor", c.contractor}, {"consultant", c.consultant}, {"hoza", c.hoza},
+            {"supervisor", s ? s->getUsername() : ""}, {"supervisor_name", rs.supervisorNameOf(c)},
+            {"admin", a ? a->getUsername() : ""}, {"admin_name", a ? a->getFullName() : ""}};
+}
+
 bool readFile(const string& path, string& out) {
     ifstream f(path, ios::binary);
     if (!f.is_open()) return false;
@@ -303,17 +337,22 @@ int main() {
         User* u = authenticate(rs, req, res);
         if (!u) return;
         json cs = json::array();
-        for (const Contract& c : rs.getContracts()) {
-            if (!u->canUseContract(c.number)) continue;
-            vector<string> ax = c.axes;
+        for (Contract* c : rs.contractsFor(u)) {
+            vector<string> ax = c->axes;
             if (ax.empty()) {
                 for (const Axis& a : rs.getAxes()) ax.push_back(a.name);
             }
-            cs.push_back({{"number", c.number}, {"contractor", c.contractor}, {"consultant", c.consultant}, {"title", c.title}, {"axes", ax}});
+            cs.push_back({{"number", c->number}, {"contractor", c->contractor}, {"consultant", c->consultant}, {"title", c->title}, {"axes", ax}, {"hoza", c->hoza}});
+        }
+        json admin = nullptr;
+        if (u->getRole() == "SUPERVISOR") {
+            User* a = rs.adminOf(u);
+            if (a) admin = {{"username", a->getUsername()}, {"name", a->getFullName()}};
         }
         json acts = json::array();
         for (const ActivityType& a : rs.getActivityTypes()) acts.push_back({{"name", a.name}, {"include", a.include}});
         sendJson(res, 200, {{"name", u->getFullName()}, {"username", u->getUsername()}, {"role", lowerText(u->getRole())},
+                            {"can_report", u->getRole() == "SUPERVISOR"}, {"admin", admin},
                             {"contracts", cs}, {"activities", acts}, {"sides", SIDES}, {"lines", LINES}});
     });
 
@@ -336,7 +375,9 @@ int main() {
         if (!u) return;
         json out = json::array();
         if (scope == "pending") {
-            for (Report* r : rs.GetPendingReports()) out.push_back(reportJson(*r));
+            for (Report* r : rs.GetPendingReports()) {
+                if (rs.isUnderAdmin(*r, u)) out.push_back(reportJson(*r));
+            }
         }
         else if (scope == "all") {
             string status = req.has_param("status") ? lowerText(req.get_param_value("status")) : "";
@@ -345,6 +386,7 @@ int main() {
             for (int i = (int)all.size() - 1; i >= 0 && count < 300; i--) {
                 if (all[i].getStatus() == "SUPERSEDED") continue;
                 if (!status.empty() && lowerText(all[i].getStatus()) != status) continue;
+                if (!rs.isUnderAdmin(all[i], u)) continue;
                 out.push_back(reportJson(all[i]));
                 count++;
             }
@@ -377,72 +419,123 @@ int main() {
         if (!u) return;
         json body = parseBody(req);
         string action = jsonString(body, "action") == "approve" ? "approve" : "reject";
+        Report* target = rs.findReport(body.value("id", 0));
+        if (target != nullptr && !rs.isUnderAdmin(*target, u)) return sendError(res, 403, "Access denied");
         string message;
         bool ok = rs.ReviewReport(body.value("id", 0), action, u->getFullName(), jsonString(body, "reason"), message);
         sendJson(res, ok ? 200 : 400, {{"ok", ok}, {"message", message}});
     });
 
-    // ---------- users: host > admin (approver) > user ----------
-    // An account can only be edited by someone ranked above it. Only the host can change roles (make / remove admins).
-    // Nobody can edit a host from the site; a host is created from the local console: ./admin -> set_role <username> HOST
+    // ---------- people: host > admin (senior supervisor) > resident supervisor ----------
+    // The host writes down every admin and resident supervisor (phone, national code, who works under whom) and edits them.
+    // An admin can only see his own resident supervisors. A host is made from the local console: ./admin -> set_role <username> HOST
     server.Get("/api/users", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(appMutex);
         User* u = authenticate(rs, req, res, true);
         if (!u) return;
         json out = json::array();
         for (User* x : rs.getUsers()) {
-            out.push_back({{"username", x->getUsername()}, {"name", x->getFullName()}, {"role", lowerText(x->getRole())},
-                           {"contracts", x->getContracts()}, {"me", x == u},
-                           {"can_edit", x != u && u->getRank() > x->getRank()},
-                           {"can_set_role", x != u && u->isHost() && x->getRank() < 2}});
+            if (!u->isHost() && !(x->getRole() == "SUPERVISOR" && x->getAdminUsername() == u->getUsername())) continue;
+            json numbers = json::array();
+            for (const Contract& c : rs.getContracts()) if (c.supervisorUsername == x->getUsername()) numbers.push_back(c.number);
+            json row = {{"username", x->getUsername()}, {"name", x->getFullName()}, {"role", lowerText(x->getRole())}, {"phone", x->getPhone()},
+                        {"me", x == u}, {"can_edit", u->isHost() && x != u && !x->isHost()}, {"contracts", numbers}};
+            if (u->isHost()) {
+                User* a = rs.findUser(x->getAdminUsername());
+                row["national_code"] = x->getNationalCode();
+                row["note"] = x->getNote();
+                row["admin"] = x->getRole() == "SUPERVISOR" ? x->getAdminUsername() : "";
+                row["admin_name"] = (a && x->getRole() == "SUPERVISOR") ? a->getFullName() : "";
+            }
+            out.push_back(row);
         }
         sendJson(res, 200, out);
     });
 
+    server.Post("/api/users/create", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(appMutex);
+        User* me = authenticate(rs, req, res, true, true);
+        if (!me) return;
+        json body = parseBody(req);
+        string role = jsonString(body, "role") == "approver" ? "APPROVER" : (jsonString(body, "role") == "supervisor" ? "SUPERVISOR" : "");
+        string error;
+        if (!rs.CreateUser(jsonString(body, "username"), jsonString(body, "password"), jsonString(body, "full_name"), role, jsonString(body, "phone"),
+                           jsonString(body, "national_code"), jsonString(body, "note"), jsonString(body, "admin"), error)) {
+            return sendError(res, errorStatus(error), error);
+        }
+        sendOk(res, 201, "User created");
+    });
+
     server.Post("/api/users/update", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(appMutex);
-        User* me = authenticate(rs, req, res, true);
+        User* me = authenticate(rs, req, res, true, true);
         if (!me) return;
         json body = parseBody(req);
         User* target = rs.findUser(jsonString(body, "username"));
         if (target == nullptr) return sendError(res, 404, "User not found");
         if (target == me) return sendError(res, 400, "You cannot edit your own account here");
-        if (me->getRank() <= target->getRank()) return sendError(res, 403, "Access denied");
-        // check everything first, change afterwards
-        string newRole = "";
+        map<string, string> changes;
+        for (const char* key : {"full_name", "phone", "national_code", "note", "admin", "password"}) {
+            if (body.contains(key) && body[key].is_string()) changes[key] = body[key].get<string>();
+        }
         if (body.contains("role")) {
-            if (!me->isHost()) return sendError(res, 403, "Only the host can change roles");
             string r = jsonString(body, "role");
-            if (r == "approver") newRole = "APPROVER";
-            else if (r == "supervisor") newRole = "SUPERVISOR";
+            if (r == "approver") changes["role"] = "APPROVER";
+            else if (r == "supervisor") changes["role"] = "SUPERVISOR";
             else return sendError(res, 400, "Role must be supervisor or approver");
         }
-        bool setContracts = body.contains("contracts") && body["contracts"].is_array();
-        vector<string> cs;
-        if (setContracts) {
-            for (const auto& c : body["contracts"]) {
-                string n = removeSpaces(normalizeText(jsonText(c)));
-                if (!n.empty()) cs.push_back(n);
-            }
-        }
-        string newPassword = "";
-        if (body.contains("password") && body["password"].is_string()) {
-            newPassword = body["password"].get<string>();
-            if (newPassword.length() < 4) return sendError(res, 422, "Password must be at least 4 characters");
-        }
-        if (!newRole.empty()) target->setRole(newRole);
-        if (setContracts) target->setContracts(cs);
-        if (!newPassword.empty()) {
-            target->setHashPassword(sha256(newPassword));
-            dropSessions(target->getUsername());
-        }
-        rs.saveUsers();
-        sendOk(res, 200, "User updated");
+        string error;
+        int unassigned = 0;
+        if (!rs.UpdateUser(target, changes, error, unassigned)) return sendError(res, errorStatus(error), error);
+        if (changes.count("password")) dropSessions(target->getUsername());
+        sendOk(res, 200, "User updated", {{"unassigned", unassigned}});
+    });
+
+    // ---------- contracts: written by the host; each one names its resident supervisor ----------
+    server.Get("/api/contracts", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(appMutex);
+        User* u = authenticate(rs, req, res);
+        if (!u) return;
+        json out = json::array();
+        for (Contract* c : rs.contractsFor(u)) out.push_back(contractJson(rs, *c));
+        sendJson(res, 200, out);
+    });
+
+    auto saveContract = [&](bool create) {
+        return [&, create](const httplib::Request& req, httplib::Response& res) {
+            lock_guard<mutex> lock(appMutex);
+            User* me = authenticate(rs, req, res, true, true);
+            if (!me) return;
+            json body = parseBody(req);
+            Contract c;
+            c.number = jsonString(body, "number");
+            c.title = jsonString(body, "title");
+            c.axes = body.contains("axes") ? axesFrom(body["axes"]) : vector<string>();
+            c.contractor = jsonString(body, "contractor");
+            c.consultant = jsonString(body, "consultant");
+            c.hoza = jsonString(body, "hoza");
+            c.supervisorUsername = jsonString(body, "supervisor");
+            string error;
+            if (!rs.SaveContract(c, create, error)) return sendError(res, errorStatus(error), error);
+            sendOk(res, create ? 201 : 200, create ? "Contract created" : "Contract updated");
+        };
+    };
+    server.Post("/api/contracts/create", saveContract(true));
+    server.Post("/api/contracts/update", saveContract(false));
+
+    server.Post("/api/contracts/delete", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(appMutex);
+        User* me = authenticate(rs, req, res, true, true);
+        if (!me) return;
+        json body = parseBody(req);
+        string error;
+        if (!rs.DeleteContract(removeSpaces(normalizeText(jsonString(body, "number"))), error)) return sendError(res, errorStatus(error), error);
+        sendOk(res, 200, "Contract deleted");
     });
 
     server.Get("/api/export", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(appMutex);
-        User* u = authenticate(rs, req, res, true);
+        User* u = authenticate(rs, req, res, true, true);
         if (!u) return;
         string format = req.has_param("format") ? req.get_param_value("format") : "csv";
         rs.exportRecords();

@@ -12,3 +12,7 @@ backend_cpp/server
 backend_cpp/config.json
 backend_cpp/users.json
 backend_cpp/reports.json
+backend_cpp/contracts.json
+backend_cpp/admin
+backend_cpp/user
+backend_cpp/output/

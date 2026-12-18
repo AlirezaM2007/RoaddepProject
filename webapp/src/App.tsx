@@ -6,10 +6,14 @@ import { ApiError } from './auth/api'
 import { reportsApi } from './reports/api'
 import type { ApiReport } from './reports/api'
 import ReportDetails from './reports/ReportDetails'
+import ContractsPage from './admin/ContractsPage'
+import UsersPage from './admin/UsersPage'
 import ReportForm from './reports/ReportForm'
 
 const icons = {
   grid: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></>,
+  users: <><path d="M16.5 20v-1.5a4 4 0 0 0-4-4h-6a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7.5" r="3.5"/><path d="M21.5 20v-1.5a4 4 0 0 0-3-3.9M15.5 4.1a3.5 3.5 0 0 1 0 6.8"/></>,
+  contract: <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8m-8 4h4"/></>,
   file: <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8m-8 4h6"/></>,
   plusFile: <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6m-8 3v6m-3-3h6"/></>,
   chart: <path d="M4 4v15a1 1 0 0 0 1 1h15M8 15v-3m5 3V8m5 7V5"/>,
@@ -42,14 +46,32 @@ const statuses = {
 }
 type Status = keyof typeof statuses
 type Report = { id: number; title: string; unit: string; date: string; status: Status; api: ApiReport }
-type View = 'overview' | 'reports' | 'analysis' | 'new'
+type View = 'overview' | 'reports' | 'analysis' | 'new' | 'users' | 'contracts'
 const statusKeys = Object.keys(statuses) as Status[]
-const nav: { title: string; icon: IconName; view: View }[] = [
-  { title: 'نمای کلی', icon: 'grid', view: 'overview' },
-  { title: 'همه گزارش‌ها', icon: 'file', view: 'reports' },
-  { title: 'ثبت گزارش جدید', icon: 'plusFile', view: 'new' },
-  { title: 'آمار و تحلیل', icon: 'chart', view: 'analysis' },
-]
+type NavItem = { title: string; icon: IconName; view: View }
+// what each kind of user sees in the side menu
+function navFor(role: string): NavItem[] {
+  if (role === 'host') return [
+    { title: 'نمای کلی', icon: 'grid', view: 'overview' },
+    { title: 'همه گزارش‌ها', icon: 'file', view: 'reports' },
+    { title: 'ناظران عالی و مقیم', icon: 'users', view: 'users' },
+    { title: 'قراردادها', icon: 'contract', view: 'contracts' },
+    { title: 'آمار و تحلیل', icon: 'chart', view: 'analysis' },
+  ]
+  if (role === 'approver') return [
+    { title: 'نمای کلی', icon: 'grid', view: 'overview' },
+    { title: 'گزارش‌های ناظران مقیم', icon: 'file', view: 'reports' },
+    { title: 'ناظران مقیم من', icon: 'users', view: 'users' },
+    { title: 'قراردادهای من', icon: 'contract', view: 'contracts' },
+    { title: 'آمار و تحلیل', icon: 'chart', view: 'analysis' },
+  ]
+  return [
+    { title: 'نمای کلی', icon: 'grid', view: 'overview' },
+    { title: 'گزارش‌های من', icon: 'file', view: 'reports' },
+    { title: 'ثبت گزارش جدید', icon: 'plusFile', view: 'new' },
+    { title: 'آمار و تحلیل', icon: 'chart', view: 'analysis' },
+  ]
+}
 const nf = new Intl.NumberFormat('fa-IR')
 const dateFormat = new Intl.DateTimeFormat('fa-IR', { day: 'numeric', month: 'long', year: 'numeric' })
 const weekday = new Intl.DateTimeFormat('fa-IR', { weekday: 'long' })
@@ -58,10 +80,9 @@ function daysAgo(n: number) { const date = new Date(); date.setDate(date.getDate
 function dateKey(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
 function showDate(date: string) { return dateFormat.format(new Date(`${date}T12:00:00`)) }
 // every page has its own address (#/new, #/reports ...), so browser back works and a page can be opened in a new browser tab
-const views: View[] = ['overview', 'reports', 'analysis', 'new']
-function viewFromHash(): View {
+function viewFromHash(allowed: View[]): View {
   const name = window.location.hash.replace(/^#\/?/, '')
-  return views.find(view => view === name) ?? 'overview'
+  return allowed.find(view => view === name) ?? 'overview'
 }
 const rowStatus: Record<string, Status | undefined> = { pending: 'review', approved: 'approved', rejected: 'rejected' }
 // one report from the server -> one row of the dashboard (cancelled / replaced reports are not shown)
@@ -215,7 +236,9 @@ export default function App({ account }: { account?: ReactNode } = {}) {
   const [reports, setReports] = useState<Report[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const [view, setView] = useState<View>(viewFromHash)
+  const items = navFor(user.role)
+  const allowed = items.map(item => item.view)
+  const [view, setView] = useState<View>(() => viewFromHash(allowed))
   const [dark, setDark] = useState(false)
   const [menu, setMenu] = useState(false)
   const [range, setRange] = useState(7)
@@ -225,7 +248,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
   const [notice, setNotice] = useState('')
   const counts = { approved: 0, review: 0, rejected: 0 }
   for (const report of reports) counts[report.status]++
-  const viewTitle = nav.find(item => item.view === view)!.title
+  const viewTitle = items.find(item => item.view === view)?.title ?? ''
   const sorted = [...reports].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
   const search = query.trim().replace(/[۰-۹]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))
   const filtered = sorted.filter(report => (filter === 'all' || report.status === filter) && `${report.title} ${report.unit}`.includes(search))
@@ -241,13 +264,13 @@ export default function App({ account }: { account?: ReactNode } = {}) {
       if (!(e instanceof ApiError && e.status === 401)) setLoadError(e instanceof ApiError ? e.message : 'دریافت گزارش‌ها ممکن نشد.')
     } finally { setLoading(false) }
   }, [isAdmin])
-  useEffect(() => { if (view !== 'new') void load() }, [load, view])
+  useEffect(() => { if (view === 'overview' || view === 'reports' || view === 'analysis') void load() }, [load, view])
 
   useEffect(() => {
-    const onHash = () => { setView(viewFromHash()); setMenu(false); window.scrollTo(0, 0) }
+    const onHash = () => { setView(viewFromHash(allowed)); setMenu(false); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [])
+  }, [user.role])   // eslint-disable-line react-hooks/exhaustive-deps
 
   function navigate(to: View) {
     setMenu(false)
@@ -270,7 +293,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
           <BrandMark/><div><p className="text-[17px] font-extrabold">سامانه نظارت</p><p className="text-sm text-[#c5d4eb]">مدیریت گزارش‌های روزانه</p></div>
         </div>
         <p className="px-6 pb-2 pt-7 text-sm font-semibold text-[#b8cbe5]">منوی اصلی</p>
-        <NavButtons view={view} navigate={navigate}/>
+        <NavButtons items={items} view={view} navigate={navigate}/>
       </div>
       <div className="lg:mr-[244px] xl:mr-[256px]">
         <header className="relative z-10 flex min-h-[70px] flex-wrap items-center justify-between gap-x-2 border-b border-line bg-white px-4 sm:px-7 dark:border-[#294058] dark:bg-[#14253d]">
@@ -283,22 +306,22 @@ export default function App({ account }: { account?: ReactNode } = {}) {
             <button type="button" className={`${secondary} size-11 p-0`} aria-label="حالت تیره" aria-pressed={dark} onClick={() => setDark(!dark)}><Icon name={dark ? 'sun' : 'moon'} size={19}/></button>
             {account}
           </div>
-          {menu && <div id="mobile-menu" className="w-full rounded-xl bg-[#142b4b] py-2 text-white lg:hidden"><NavButtons view={view} navigate={navigate}/></div>}
+          {menu && <div id="mobile-menu" className="w-full rounded-xl bg-[#142b4b] py-2 text-white lg:hidden"><NavButtons items={items} view={view} navigate={navigate}/></div>}
         </header>
         <main className="mx-auto max-w-[1550px] space-y-5 px-4 py-5 sm:px-7 sm:py-6 xl:px-8">
           {notice && <p role="status" className="rounded-xl border border-[#badfce] bg-[#e5f7ef] px-4 py-2 text-sm font-bold text-[#11604e]">{notice}</p>}
-          {view === 'new' ? <ReportForm onSaved={load} goReports={() => navigate('reports')}/> : <>
+          {view === 'new' ? <ReportForm onSaved={load} goReports={() => navigate('reports')}/> : view === 'users' ? <UsersPage/> : view === 'contracts' ? <ContractsPage/> : <>
           {view === 'overview' ? <section className="relative isolate overflow-hidden rounded-[20px] bg-linear-to-l from-[#1e3f75] via-[#234d90] to-[#142e59] px-5 py-5 text-white sm:px-7">
             <HeroArt/>
             <div className="relative max-w-full sm:max-w-[65%]">
               <p className="inline-flex items-center gap-2 rounded-full border border-[#86aae1] bg-[#365b95] px-2.5 py-0.5 text-xs font-bold text-white"><span className="size-1.5 rounded-full bg-[#97c3ff]"/>داشبورد نظارت</p>
               <h1 className="mt-2 text-[25px] leading-tight font-extrabold sm:text-[32px]">سامانه گزارش روزانه نظارت</h1>
               <p className="mt-2 text-sm leading-relaxed text-[#e2edff]">ثبت، پیگیری و تحلیل گزارش‌های نظارتی در یک نگاه</p>
-              <button type="button" onClick={() => navigate('new')} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-extrabold text-[#1a468f] transition-colors hover:bg-[#e6efff]"><Icon name="plus" size={18}/>ثبت گزارش جدید</button>
+              <button type="button" onClick={() => navigate(user.role === 'supervisor' ? 'new' : 'reports')} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-extrabold text-[#1a468f] transition-colors hover:bg-[#e6efff]"><Icon name={user.role === 'supervisor' ? 'plus' : 'file'} size={18}/>{user.role === 'supervisor' ? 'ثبت گزارش جدید' : 'مشاهده گزارش‌ها'}</button>
             </div>
           </section> : <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h1 className="text-2xl font-extrabold">{viewTitle}</h1><p className="mt-1 text-sm text-muted dark:text-[#bac9df]">{view === 'analysis' ? 'روند ثبت و وضعیت گزارش‌های نظارتی' : 'جستجو و مشاهده گزارش‌های روزانه'}</p></div>
-            {view === 'reports' && <button type="button" className={primary} onClick={() => navigate('new')}><Icon name="plus" size={18}/>ثبت گزارش جدید</button>}
+            {view === 'reports' && user.role === 'supervisor' && <button type="button" className={primary} onClick={() => navigate('new')}><Icon name="plus" size={18}/>ثبت گزارش جدید</button>}
           </div>}
           {view !== 'reports' && <>
             <section aria-label="خلاصه گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
@@ -321,7 +344,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
                   <label><span className="sr-only">فیلتر وضعیت</span><select value={filter} onChange={e => setFilter(e.target.value as Status | 'all')} className={inputStyle}><option value="all">همه وضعیت‌ها</option>{statusKeys.map(status => <option key={status} value={status}>{statuses[status].label}</option>)}</select></label>
                 </div>}
             </div>
-            <ReportTable rows={view === 'overview' ? sorted.slice(0, 4) : filtered} open={setModal} empty={loading ? 'در حال بارگیری…' : loadError || (reports.length ? 'گزارشی با این مشخصات پیدا نشد.' : 'هنوز گزارشی ثبت نشده است. با «ثبت گزارش جدید» شروع کنید.')}/>
+            <ReportTable rows={view === 'overview' ? sorted.slice(0, 4) : filtered} open={setModal} empty={loading ? 'در حال بارگیری…' : loadError || (reports.length ? 'گزارشی با این مشخصات پیدا نشد.' : user.role === 'supervisor' ? 'هنوز گزارشی ثبت نشده است. با «ثبت گزارش جدید» شروع کنید.' : 'هنوز گزارشی از ناظران مقیم برای بررسی ثبت نشده است.')}/>
           </section>}
           </>}
         </main>
@@ -333,9 +356,9 @@ export default function App({ account }: { account?: ReactNode } = {}) {
   )
 }
 
-function NavButtons({ view, navigate }: { view: View; navigate: (view: View) => void }) {
+function NavButtons({ items, view, navigate }: { items: NavItem[]; view: View; navigate: (view: View) => void }) {
   return <nav aria-label="ناوبری اصلی" className="space-y-1.5 px-3.5">
-    {nav.map(item => <a key={item.view} href={`#/${item.view}`} onClick={e => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(item.view) }} aria-current={view === item.view ? 'page' : undefined} className={`flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 text-start text-sm font-semibold transition-colors ${view === item.view ? 'border-[#486ea6] bg-[#284b7d] text-white' : 'border-transparent text-[#d4e0f3] hover:bg-[#1d395d]'}`}>
+    {items.map(item => <a key={item.view} href={`#/${item.view}`} onClick={e => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate(item.view) }} aria-current={view === item.view ? 'page' : undefined} className={`flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 text-start text-sm font-semibold transition-colors ${view === item.view ? 'border-[#486ea6] bg-[#284b7d] text-white' : 'border-transparent text-[#d4e0f3] hover:bg-[#1d395d]'}`}>
       <Icon name={item.icon}/><span className="flex-1">{item.title}</span>{view === item.view && <span aria-hidden="true" className="size-1.5 rounded-full bg-[#9fc7ff]"/>}
     </a>)}
   </nav>

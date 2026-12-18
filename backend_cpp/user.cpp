@@ -589,7 +589,11 @@ class User{
         string hashPassword;
         string fullName;
         string role;                 // SUPERVISOR (user), APPROVER (admin) or HOST (owner, can make admins)
-        vector<string> contracts;    // contracts this user may report on (empty = all)
+        vector<string> contracts;    // old field, not used any more: a contract now names its own resident supervisor
+        string phone;
+        string nationalCode;
+        string adminUsername;        // for a resident supervisor: the senior supervisor (admin) he works under
+        string note;
         int order;
     public:
         User():username(""),hashPassword(""),fullName(""),role("SUPERVISOR"),order(0){}
@@ -607,23 +611,19 @@ class User{
         void setContracts(vector<string> c){contracts = c;}
         void setFullName(string n){fullName = n;}
         void setHashPassword(string h){hashPassword = h;}
+        string getPhone() const {return phone;}
+        string getNationalCode() const {return nationalCode;}
+        string getAdminUsername() const {return adminUsername;}
+        string getNote() const {return note;}
+        void setPhone(string p){phone = p;}
+        void setNationalCode(string n){nationalCode = n;}
+        void setAdminUsername(string a){adminUsername = a;}
+        void setNote(string n){note = n;}
         bool checkPassWord(string password){return hashPassword == sha256(password);}
         bool isApprover() const {return role == "APPROVER" || role == "HOST";}   // has admin powers
         bool isHost() const {return role == "HOST";}
         int getRank() const {return role == "HOST" ? 2 : (role == "APPROVER" ? 1 : 0);}
-        bool canUseContract(string number) const;
 };
-bool User::canUseContract(string number) const{
-    if(contracts.empty()){
-        return true;
-    }
-    for(const string& c : contracts){
-        if(c == number){
-            return true;
-        }
-    }
-    return false;
-}
 class UserStorage{
     private:
         string filename;
@@ -648,6 +648,10 @@ void UserStorage::saveUser(vector<User*>& myVec){
             contractArray.push_back(cs[j]);
         }
         usr["Contracts"] = contractArray;
+        usr["Phone"] = myVec[i]->getPhone();
+        usr["NationalCode"] = myVec[i]->getNationalCode();
+        usr["Admin"] = myVec[i]->getAdminUsername();
+        usr["Note"] = myVec[i]->getNote();
         usersJson.push_back(usr);
     }
     data["Users"] = usersJson;
@@ -685,6 +689,10 @@ bool UserStorage::loadUser(vector<User*>& myVec){
                     role = "SUPERVISOR";
                 }
                 User* u = new User(jsonString(item, "UserName"), jsonString(item, "HashPassWord"), jsonString(item, "FullName"), role, cs, ord);
+                u->setPhone(jsonString(item, "Phone"));
+                u->setNationalCode(jsonString(item, "NationalCode"));
+                u->setAdminUsername(jsonString(item, "Admin"));
+                u->setNote(jsonString(item, "Note"));
                 myVec.push_back(u);
             }
         }
@@ -702,11 +710,77 @@ struct Contract{
     string number;
     string contractor;
     string consultant;
-    string supervisor;
+    string supervisor;           // old text field (from config.json); the account below is what counts now
     string hoza;
-    string title;
+    string title;                // kind of contract, e.g. اجرای لکه‌گیری و روکش آسفالت
     vector<string> axes;
+    string supervisorUsername;   // the resident supervisor (account) this contract belongs to
 };
+// contracts.json: the contracts the host entered in the site
+class ContractStorage{
+    private:
+        string filename;
+    public:
+        ContractStorage():filename("contracts.json"){}
+        void saveContracts(const vector<Contract>& myVec);
+        bool loadContracts(vector<Contract>& myVec);
+};
+void ContractStorage::saveContracts(const vector<Contract>& myVec){
+    json data;
+    json arr = json::array();
+    for(int i=0;i<myVec.size();i++){
+        json c;
+        c["Number"] = myVec[i].number;
+        c["Title"] = myVec[i].title;
+        c["Axes"] = myVec[i].axes;
+        c["Contractor"] = myVec[i].contractor;
+        c["Consultant"] = myVec[i].consultant;
+        c["Hoza"] = myVec[i].hoza;
+        c["Supervisor"] = myVec[i].supervisorUsername;
+        c["SupervisorName"] = myVec[i].supervisor;
+        arr.push_back(c);
+    }
+    data["Contracts"] = arr;
+    if(!writeJsonFile(filename, data)){
+        cout << "Error: could not write " << filename << endl;
+    }
+}
+bool ContractStorage::loadContracts(vector<Contract>& myVec){
+    ifstream file(filename);
+    if(!file.is_open()){
+        return false;
+    }
+    try{
+        json data;
+        file>>data;
+        file.close();
+        myVec.clear();
+        if(data.contains("Contracts")){
+            for(const auto& item:data["Contracts"]){
+                Contract c;
+                c.number = jsonString(item, "Number");
+                c.title = jsonString(item, "Title");
+                if(item.contains("Axes") && item["Axes"].is_array()){
+                    for(const auto& a:item["Axes"]){
+                        c.axes.push_back(jsonText(a));
+                    }
+                }
+                c.contractor = jsonString(item, "Contractor");
+                c.consultant = jsonString(item, "Consultant");
+                c.hoza = jsonString(item, "Hoza");
+                c.supervisorUsername = jsonString(item, "Supervisor");
+                c.supervisor = jsonString(item, "SupervisorName");
+                myVec.push_back(c);
+            }
+        }
+        return true;
+    }
+    catch(...){
+        file.close();
+        backupCorruptFile(filename);
+        return false;
+    }
+}
 struct Axis{
     string name;
     string hoza;
@@ -753,6 +827,7 @@ class ReportSystem{
         User* loggedIn;
         UserStorage userStorage;
         ReportStorage reportStorage;
+        ContractStorage contractStorage;
         vector<Contract> contracts;
         vector<Axis> axes;
         vector<ActivityType> activities;
@@ -783,6 +858,20 @@ class ReportSystem{
         const vector<ActivityType>& getActivityTypes() { return activities; }
         User* findUser(string username);
         Report* findReport(int id);
+        // who works under whom: host > admin (senior supervisor) > resident supervisor
+        Contract* findContract(const string& number);
+        vector<Contract*> contractsFor(User* u);
+        bool canReport(User* u, const string& number);
+        User* adminOf(User* supervisor);
+        bool isUnderAdmin(const Report& r, User* actor);
+        string supervisorNameOf(const Contract& c);
+        bool validateNationalCode(string naCode);
+        bool validatePhone(string phone);
+        bool CreateUser(string username, string password, string fullName, string role, string phone, string nationalCode, string note, string adminUsername, string& error);
+        bool UpdateUser(User* target, const map<string, string>& changes, string& error, int& unassigned);
+        bool SaveContract(Contract c, bool create, string& error);
+        bool DeleteContract(const string& number, string& error);
+        void saveContracts(){ contractStorage.saveContracts(contracts); }
         bool validateUsername(string username);
         void syncOrderCounter();
         int importConfigUsers();
@@ -819,6 +908,9 @@ ReportSystem::ReportSystem(Transport* t):loggedIn(nullptr),transport(t){
     outputXlsx = "output/summary.xlsx";
     xlsxCommand = "";
     loadSettings();
+    if(!contractStorage.loadContracts(contracts)){
+        contractStorage.saveContracts(contracts);   // first run: the contracts of config.json become contracts.json
+    }
     reportStorage.loadReports(reports, lastReportId);
 }
 ReportSystem::~ReportSystem(){
@@ -1059,12 +1151,10 @@ void ReportSystem::list_contracts(){
         cout << "Error: No user logged in." << endl;
         return;
     }
-    for(int i=0;i<contracts.size();i++){
-        if(!loggedIn->canUseContract(contracts[i].number)){
-            continue;
-        }
-        cout << contracts[i].number << " | " << contracts[i].title << " | " << contracts[i].contractor << endl;
-        vector<string> ax = contracts[i].axes;
+    vector<Contract*> mine = contractsFor(loggedIn);
+    for(int i=0;i<mine.size();i++){
+        cout << mine[i]->number << " | " << mine[i]->title << " | " << mine[i]->contractor << " | " << supervisorNameOf(*mine[i]) << endl;
+        vector<string> ax = mine[i]->axes;
         if(ax.empty()){
             for(int k=0;k<axes.size();k++){
                 ax.push_back(axes[k].name);
@@ -1078,6 +1168,371 @@ void ReportSystem::list_contracts(){
         cout << "activity: " << activities[i].name << (activities[i].include ? " (km start/end required)" : "") << endl;
     }
     cout << "activity: " << NO_WORK << endl;
+}
+
+// ---------- who works under whom: host > admin (senior supervisor) > resident supervisor ----------
+Contract* ReportSystem::findContract(const string& number){
+    for(int i=0;i<contracts.size();i++){
+        if(contracts[i].number == number){
+            return &contracts[i];
+        }
+    }
+    return nullptr;
+}
+string ReportSystem::supervisorNameOf(const Contract& c){
+    User* u = findUser(c.supervisorUsername);
+    if(u != nullptr){
+        return u->getFullName();
+    }
+    return c.supervisor;
+}
+User* ReportSystem::adminOf(User* supervisor){
+    if(supervisor == nullptr || supervisor->getAdminUsername().empty()){
+        return nullptr;
+    }
+    User* a = findUser(supervisor->getAdminUsername());
+    if(a == nullptr || a->getRole() != "APPROVER"){
+        return nullptr;
+    }
+    return a;
+}
+// a resident supervisor may report only on the contracts that name him
+bool ReportSystem::canReport(User* u, const string& number){
+    if(u == nullptr || u->getRole() != "SUPERVISOR"){
+        return false;
+    }
+    Contract* c = findContract(number);
+    return c != nullptr && c->supervisorUsername == u->getUsername();
+}
+// host: every contract / admin: contracts of his supervisors / resident supervisor: his own contracts
+vector<Contract*> ReportSystem::contractsFor(User* u){
+    vector<Contract*> out;
+    if(u == nullptr){
+        return out;
+    }
+    for(int i=0;i<contracts.size();i++){
+        bool ok = false;
+        if(u->isHost()){
+            ok = true;
+        }
+        else if(u->getRole() == "APPROVER"){
+            User* s = findUser(contracts[i].supervisorUsername);
+            ok = (s != nullptr && s->getAdminUsername() == u->getUsername());
+        }
+        else{
+            ok = (contracts[i].supervisorUsername == u->getUsername());
+        }
+        if(ok){
+            out.push_back(&contracts[i]);
+        }
+    }
+    return out;
+}
+// an admin may look at and decide on the reports of his own resident supervisors only; the host on all of them
+bool ReportSystem::isUnderAdmin(const Report& r, User* actor){
+    if(actor == nullptr){
+        return false;
+    }
+    if(actor->isHost()){
+        return true;
+    }
+    if(actor->getRole() != "APPROVER"){
+        return false;
+    }
+    User* s = findUser(r.sender);
+    return s != nullptr && s->getRole() == "SUPERVISOR" && s->getAdminUsername() == actor->getUsername();
+}
+bool ReportSystem::validateNationalCode(string naCode){
+    naCode = normalizeText(naCode);
+    if(naCode.length() < 8 || naCode.length() > 10){
+        return false;
+    }
+    for(unsigned char ch : naCode){
+        if(!isdigit(ch)){
+            return false;
+        }
+    }
+    if(naCode.length() == 8){
+        naCode = "00" + naCode;
+    }
+    else if(naCode.length() == 9){
+        naCode = "0" + naCode;
+    }
+    int sum = 0;
+    for(int i=0;i<9;i++){
+        sum += (naCode[i] - '0') * (10 - i);
+    }
+    int remainder = sum % 11;
+    int checkDigit = naCode[9] - '0';
+    if(remainder < 2){
+        return checkDigit == remainder;
+    }
+    return checkDigit == 11 - remainder;
+}
+bool ReportSystem::validatePhone(string phone){
+    phone = normalizeText(phone);
+    if(phone.length() != 11 || phone[0] != '0'){
+        return false;
+    }
+    for(unsigned char ch : phone){
+        if(!isdigit(ch)){
+            return false;
+        }
+    }
+    return true;
+}
+static string padNationalCode(string code){
+    while(code.length() < 10){
+        code = "0" + code;
+    }
+    return code;
+}
+// the host makes an account (admin or resident supervisor) and writes down his details
+bool ReportSystem::CreateUser(string username, string password, string fullName, string role, string phone, string nationalCode, string note, string adminUsername, string& error){
+    error = "";
+    if(!validateUsername(username)){
+        error = "Invalid username (3-32 characters: letters, digits, _ or .)";
+        return false;
+    }
+    if(password.length() < 4){
+        error = "Password must be at least 4 characters";
+        return false;
+    }
+    fullName = trimText(fullName);
+    if(fullName.empty() || fullName.length() > 80){
+        error = "Full name is required (up to 80 characters)";
+        return false;
+    }
+    if(role != "SUPERVISOR" && role != "APPROVER"){
+        error = "Invalid role";
+        return false;
+    }
+    if(findUser(username) != nullptr){
+        error = "User already exists";
+        return false;
+    }
+    map<string, string> fields;
+    fields["phone"] = phone;
+    fields["national_code"] = nationalCode;
+    fields["note"] = note;
+    fields["admin"] = adminUsername;
+    // the same checks as an edit, on a temporary account
+    User* u = new User(username, password, fullName, order);
+    u->setRole(role);
+    users.push_back(u);
+    int unassigned = 0;
+    map<string, string> onlyProfile = fields;
+    if(!UpdateUser(u, onlyProfile, error, unassigned)){
+        users.pop_back();
+        delete u;
+        return false;
+    }
+    order++;
+    userStorage.saveUser(users);
+    return true;
+}
+// the host changes an account; `changes` holds only the fields that were sent. Everything is checked before anything is changed.
+bool ReportSystem::UpdateUser(User* target, const map<string, string>& changes, string& error, int& unassigned){
+    error = "";
+    unassigned = 0;
+    if(target == nullptr){
+        error = "User not found";
+        return false;
+    }
+    if(target->isHost()){
+        error = "Access denied";
+        return false;
+    }
+    string fullName = target->getFullName(), phone = target->getPhone(), nat = target->getNationalCode();
+    string note = target->getNote(), admin = target->getAdminUsername(), newRole = target->getRole(), password = "";
+    bool setPassword = false;
+    map<string, string>::const_iterator it;
+    if((it = changes.find("full_name")) != changes.end()){
+        fullName = trimText(it->second);
+        if(fullName.empty() || fullName.length() > 80){
+            error = "Full name is required (up to 80 characters)";
+            return false;
+        }
+    }
+    if((it = changes.find("role")) != changes.end()){
+        newRole = it->second;
+        if(newRole != "SUPERVISOR" && newRole != "APPROVER"){
+            error = "Invalid role";
+            return false;
+        }
+    }
+    if((it = changes.find("phone")) != changes.end()){
+        phone = normalizeText(it->second);
+        if(!phone.empty() && !validatePhone(phone)){
+            error = "Invalid phone number";
+            return false;
+        }
+    }
+    if((it = changes.find("national_code")) != changes.end()){
+        nat = normalizeText(it->second);
+        if(!nat.empty()){
+            if(!validateNationalCode(nat)){
+                error = "Invalid national code";
+                return false;
+            }
+            nat = padNationalCode(nat);
+            for(int i=0;i<users.size();i++){
+                if(users[i] != target && users[i]->getNationalCode() == nat){
+                    error = "National code already registered";
+                    return false;
+                }
+            }
+        }
+    }
+    if((it = changes.find("note")) != changes.end()){
+        note = trimText(it->second);
+        if(note.length() > 500){
+            error = "Note is too long";
+            return false;
+        }
+    }
+    if((it = changes.find("password")) != changes.end()){
+        password = it->second;
+        if(password.length() < 4){
+            error = "Password must be at least 4 characters";
+            return false;
+        }
+        setPassword = true;
+    }
+    bool roleChanges = (newRole != target->getRole());
+    if(roleChanges && newRole == "APPROVER"){
+        for(int i=0;i<contracts.size();i++){
+            if(contracts[i].supervisorUsername == target->getUsername()){
+                error = "Unassign his contracts first";
+                return false;
+            }
+        }
+        admin = "";
+    }
+    if((it = changes.find("admin")) != changes.end()){
+        admin = trimText(it->second);
+    }
+    if(!admin.empty()){
+        if(newRole != "SUPERVISOR"){
+            error = "Only a resident supervisor can have an admin";
+            return false;
+        }
+        User* a = findUser(admin);
+        if(a == nullptr || a->getRole() != "APPROVER"){
+            error = "Admin not found";
+            return false;
+        }
+    }
+    if(roleChanges && target->getRole() == "APPROVER"){
+        for(int i=0;i<users.size();i++){
+            if(users[i]->getAdminUsername() == target->getUsername()){
+                users[i]->setAdminUsername("");
+                unassigned++;
+            }
+        }
+    }
+    target->setFullName(fullName);
+    target->setRole(newRole);
+    target->setPhone(phone);
+    target->setNationalCode(nat);
+    target->setNote(note);
+    target->setAdminUsername(admin);
+    if(setPassword){
+        target->setHashPassword(sha256(password));
+    }
+    userStorage.saveUser(users);
+    return true;
+}
+static vector<string> cleanList(const vector<string>& in, size_t maxItems, size_t maxLen, bool& tooLong){
+    vector<string> out;
+    tooLong = false;
+    for(int i=0;i<in.size();i++){
+        string v = trimText(in[i]);
+        if(v.empty() || find(out.begin(), out.end(), v) != out.end()){
+            continue;
+        }
+        if(v.length() > maxLen || out.size() >= maxItems){
+            tooLong = true;
+            continue;
+        }
+        out.push_back(v);
+    }
+    return out;
+}
+// the host writes a contract: number, kind, axes, contractor, consultant, and the resident supervisor it belongs to
+bool ReportSystem::SaveContract(Contract c, bool create, string& error){
+    error = "";
+    c.number = removeSpaces(normalizeText(c.number));
+    if(c.number.empty() || c.number.length() > 64){
+        error = "Invalid contract number";
+        return false;
+    }
+    c.title = trimText(c.title);
+    if(c.title.empty() || c.title.length() > 200){
+        error = "Contract title is required (up to 200 characters)";
+        return false;
+    }
+    bool tooLong = false;
+    c.axes = cleanList(c.axes, 20, 100, tooLong);
+    if(tooLong){
+        error = "Too many or too long axes";
+        return false;
+    }
+    if(c.axes.empty()){
+        error = "At least one axis is required";
+        return false;
+    }
+    c.contractor = trimText(c.contractor);
+    c.consultant = trimText(c.consultant);
+    c.hoza = trimText(c.hoza);
+    if(c.contractor.length() > 120 || c.consultant.length() > 120 || c.hoza.length() > 120){
+        error = "Text is too long";
+        return false;
+    }
+    c.supervisorUsername = trimText(c.supervisorUsername);
+    if(!c.supervisorUsername.empty()){
+        User* u = findUser(c.supervisorUsername);
+        if(u == nullptr || u->getRole() != "SUPERVISOR"){
+            error = "Resident supervisor not found";
+            return false;
+        }
+    }
+    Contract* existing = findContract(c.number);
+    if(create){
+        if(existing != nullptr){
+            error = "Contract already exists";
+            return false;
+        }
+        contracts.push_back(c);
+    }
+    else{
+        if(existing == nullptr){
+            error = "Contract not found";
+            return false;
+        }
+        c.supervisor = existing->supervisor;
+        *existing = c;
+    }
+    contractStorage.saveContracts(contracts);
+    return true;
+}
+bool ReportSystem::DeleteContract(const string& number, string& error){
+    error = "";
+    for(int i=0;i<contracts.size();i++){
+        if(contracts[i].number == number){
+            for(int j=0;j<reports.size();j++){
+                if(reports[j].contract == number && (reports[j].status == "PENDING" || reports[j].status == "APPROVED" || reports[j].status == "REJECTED")){
+                    error = "Contract has reports";
+                    return false;
+                }
+            }
+            contracts.erase(contracts.begin() + i);
+            contractStorage.saveContracts(contracts);
+            return true;
+        }
+    }
+    error = "Contract not found";
+    return false;
 }
 
 // ---------- submitting reports ----------
@@ -1129,12 +1584,8 @@ void ReportSystem::validateReport(FieldMap& head, vector<FieldMap>& blocks, vect
         }
     }
     string contract = removeSpaces(normalizeText(getField(head, "contract")));
-    bool contractKnown = false;
-    for(int i=0;i<contracts.size();i++){
-        if(contracts[i].number == contract){
-            contractKnown = true;
-        }
-    }
+    Contract* chosen = findContract(contract);
+    bool contractKnown = (chosen != nullptr);
     if(contract.empty()){
         errors.push_back("شماره قرارداد نوشته نشده");
     }
@@ -1152,8 +1603,15 @@ void ReportSystem::validateReport(FieldMap& head, vector<FieldMap>& blocks, vect
         types[makeKey(activities[i].name)] = activities[i];
     }
     map<string, string> axisKeys;
-    for(int i=0;i<axes.size();i++){
-        axisKeys[makeKey(axes[i].name)] = axes[i].name;
+    if(chosen != nullptr && !chosen->axes.empty()){
+        for(int i=0;i<chosen->axes.size();i++){
+            axisKeys[makeKey(chosen->axes[i])] = chosen->axes[i];
+        }
+    }
+    else{
+        for(int i=0;i<axes.size();i++){
+            axisKeys[makeKey(axes[i].name)] = axes[i].name;
+        }
     }
     for(int i=0;i<blocks.size();i++){
         FieldMap& b = blocks[i];
@@ -1339,10 +1797,16 @@ SubmitResult ReportSystem::SubmitFromJson(const json& body){
         return r;
     }
     string contractRaw = removeSpaces(normalizeText(body.contains("contract") ? jsonText(body["contract"]) : ""));
-    if(!loggedIn->canUseContract(contractRaw)){
+    if(!canReport(loggedIn, contractRaw)){
         r.forbidden = true;
         r.errors.push_back("این قرارداد برای شما مجاز نیست");
         r.reply = "این قرارداد برای شما مجاز نیست";
+        return r;
+    }
+    if(adminOf(loggedIn) == nullptr){
+        r.forbidden = true;
+        r.errors.push_back("ناظر عالی برای شما تعیین نشده است؛ با ادمین اصلی تماس بگیرید");
+        r.reply = "ناظر عالی برای شما تعیین نشده است؛ با ادمین اصلی تماس بگیرید";
         return r;
     }
     FieldMap head;
@@ -1382,10 +1846,16 @@ SubmitResult ReportSystem::SubmitFromText(const string& text){
     vector<FieldMap> blocks;
     parseMessage(text, head, blocks);
     string contractRaw = removeSpaces(normalizeText(getField(head, "contract")));
-    if(!contractRaw.empty() && !loggedIn->canUseContract(contractRaw)){
+    if(loggedIn->getRole() != "SUPERVISOR" || (!contractRaw.empty() && !canReport(loggedIn, contractRaw))){
         r.forbidden = true;
         r.errors.push_back("این قرارداد برای شما مجاز نیست");
         r.reply = "این قرارداد برای شما مجاز نیست";
+        return r;
+    }
+    if(adminOf(loggedIn) == nullptr){
+        r.forbidden = true;
+        r.errors.push_back("ناظر عالی برای شما تعیین نشده است؛ با ادمین اصلی تماس بگیرید");
+        r.reply = "ناظر عالی برای شما تعیین نشده است؛ با ادمین اصلی تماس بگیرید";
         return r;
     }
     head["supervisor"] = loggedIn->getFullName();
@@ -1563,6 +2033,11 @@ void ReportSystem::approve_report(int id){
         cout << "Error: Access denied." << endl;
         return;
     }
+    Report* rep = findReport(id);
+    if(rep != nullptr && !isUnderAdmin(*rep, loggedIn)){
+        cout << "Error: Access denied." << endl;
+        return;
+    }
     string message;
     ReviewReport(id, "approve", loggedIn->getFullName(), "", message);
     cout << message << endl;
@@ -1573,6 +2048,11 @@ void ReportSystem::reject_report(int id, string reason){
         return;
     }
     if(!loggedIn->isApprover()){
+        cout << "Error: Access denied." << endl;
+        return;
+    }
+    Report* rep = findReport(id);
+    if(rep != nullptr && !isUnderAdmin(*rep, loggedIn)){
         cout << "Error: Access denied." << endl;
         return;
     }
@@ -1720,7 +2200,7 @@ void ReportSystem::exportRecords(const string& notifyChat){
         json cs = json::array();
         for(int i=0;i<contracts.size();i++){
             cs.push_back(json::array({contracts[i].number, textOrNull(contracts[i].contractor), textOrNull(contracts[i].consultant),
-                                      textOrNull(contracts[i].supervisor), textOrNull(contracts[i].hoza)}));
+                                      textOrNull(supervisorNameOf(contracts[i])), textOrNull(contracts[i].hoza)}));
         }
         json as = json::array();
         for(int i=0;i<axes.size();i++){

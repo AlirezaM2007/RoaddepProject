@@ -16,7 +16,8 @@ export type ApiReport = {
 // What /api/meta returns: the lists the form needs (only contracts this user may use)
 export type Meta = {
   name: string; username: string; role: string
-  contracts: { number: string; contractor: string; consultant: string; title: string; axes: string[] }[]
+  can_report: boolean; admin: { username: string; name: string } | null
+  contracts: { number: string; contractor: string; consultant: string; title: string; axes: string[]; hoza: string }[]
   activities: { name: string; include: boolean }[]
   sides: string[]; lines: string[]
 }

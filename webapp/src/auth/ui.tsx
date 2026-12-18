@@ -30,7 +30,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return <svg aria-hidden="true" width={size} height={size} className="shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{icons[name]}</svg>
 }
 
-export const roleLabel = { supervisor: 'کاربر', approver: 'ادمین', host: 'هاست' } as const
+export const roleLabel = { supervisor: 'ناظر مقیم', approver: 'ناظر عالی', host: 'ادمین اصلی' } as const
 export const roleBadge = {
   supervisor: 'bg-[#ecf0f7] text-[#435675]',
   approver: 'bg-[#e5efff] text-[#1a468f]',

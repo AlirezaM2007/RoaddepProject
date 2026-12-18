@@ -119,12 +119,13 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
 
   if (metaError) return <div className="mx-auto max-w-[860px]"><Alert tone="error">{metaError}</Alert></div>
   if (!meta || !draft) return <div className={`flex items-center justify-center gap-2 py-16 text-sm ${muted}`}><Spinner/>در حال بارگیری فرم…</div>
-  if (!meta.contracts.length) {
-    return <div className={`${panel} mx-auto max-w-[860px] p-6 text-center`}>
-      <h1 className="text-xl font-extrabold">قراردادی برای شما تعریف نشده است</h1>
-      <p className={`mt-2 text-sm ${muted}`}>از ادمین بخواهید قرارداد را به حساب شما اضافه کند.</p>
-    </div>
-  }
+  const notice = (title: string, text: string) => <div className={`${panel} mx-auto max-w-[860px] p-6 text-center`}>
+    <h1 className="text-xl font-extrabold">{title}</h1>
+    <p className={`mt-2 text-sm ${muted}`}>{text}</p>
+  </div>
+  if (!meta.can_report) return notice('فقط ناظر مقیم گزارش ثبت می‌کند', 'ناظر عالی گزارش‌های ناظران مقیم را بررسی می‌کند و ادمین اصلی کاربران و قراردادها را مدیریت می‌کند.')
+  if (!meta.admin) return notice('ناظر عالی برای شما تعیین نشده است', 'ادمین اصلی باید ناظر عالی شما را تعیین کند. بعد از آن می‌توانید گزارش ثبت کنید.')
+  if (!meta.contracts.length) return notice('قراردادی به شما اختصاص داده نشده است', 'ادمین اصلی باید قرارداد را به نام شما ثبت کند. بعد از آن شماره قرارداد در همین فرم نشان داده می‌شود.')
 
   const contract = meta.contracts.find(c => c.number === draft.contract) ?? meta.contracts[0]!
   const setGeneral = (key: 'date' | 'progress', value: string) => setDraft(d => d && { ...d, [key]: value })
@@ -194,12 +195,19 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
           <label className={label}>تاریخ (شمسی)<input dir="ltr" inputMode="numeric" className={`${inputStyle} text-left`} value={draft.date} placeholder="1405/09/04" onChange={e => setGeneral('date', e.target.value)}/></label>
           <label className={label}>پیشرفت فیزیکی (٪)<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={draft.progress} placeholder="84" onChange={e => setGeneral('progress', e.target.value)}/></label>
         </div>
-        <div className="grid gap-1.5">
-          <label className={label}>قرارداد
-            <select className={inputStyle} value={contract.number} onChange={e => setContract(e.target.value)}>{meta.contracts.map(c => <option key={c.number} value={c.number}>{c.number}</option>)}</select>
-          </label>
-          <span className={`text-xs ${muted}`}>{contract.title}{contract.contractor ? ` — ${contract.contractor}` : ''}</span>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className={label}>ناظر عالی<input className={inputStyle} value={meta.admin.name} readOnly disabled/></label>
+          <label className={label}>ناظر مقیم<input className={inputStyle} value={meta.name} readOnly disabled/></label>
         </div>
+        <label className={label}>شماره قرارداد
+          <select className={inputStyle} value={contract.number} onChange={e => setContract(e.target.value)}>{meta.contracts.map(c => <option key={c.number} value={c.number}>{c.number} — {c.title}</option>)}</select>
+        </label>
+        <dl className={`grid gap-x-4 gap-y-2 rounded-xl bg-[#f3f6fb] p-3 text-sm dark:bg-[#192e49] sm:grid-cols-2 ${muted}`}>
+          <div><dt className="font-bold">نوع قرارداد</dt><dd>{contract.title}</dd></div>
+          <div><dt className="font-bold">محور</dt><dd>{contract.axes.join('، ')}</dd></div>
+          <div><dt className="font-bold">پیمانکار</dt><dd>{contract.contractor || '—'}</dd></div>
+          <div><dt className="font-bold">مشاور</dt><dd>{contract.consultant || '—'}</dd></div>
+        </dl>
       </section>
 
       <h2 className={`px-1 text-sm font-bold ${muted}`}>فعالیت‌های امروز</h2>

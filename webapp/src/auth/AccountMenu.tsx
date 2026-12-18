@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth, useSessionUser } from './AuthContext'
-import HostPanel from './HostPanel'
 import { Icon, roleBadge, roleLabel, secondary } from './ui'
 
 // Sits in the dashboard header (passed to <App account={...}/>): who is signed in, host tools, sign out.
@@ -8,7 +7,6 @@ export default function AccountMenu() {
   const user = useSessionUser()
   const { logout } = useAuth()
   const [open, setOpen] = useState(false)
-  const [hostPanel, setHostPanel] = useState(false)
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -36,12 +34,10 @@ export default function AccountMenu() {
             <span className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${roleBadge[user.role]}`}>{roleLabel[user.role]}</span>
           </div>
           <div className="p-1.5">
-            {user.role === 'host' && <button type="button" role="menuitem" onClick={() => { setOpen(false); setHostPanel(true) }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold hover:bg-[#edf3fd]"><Icon name="users" size={19}/>مدیریت ادمین‌ها</button>}
             <button type="button" role="menuitem" onClick={() => void logout()} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-[#a3231c] hover:bg-[#fdeceb]"><Icon name="logout" size={19}/>خروج از حساب</button>
           </div>
         </div>
       )}
-      {hostPanel && <HostPanel close={() => setHostPanel(false)}/>}
     </div>
   )
 }

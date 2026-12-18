@@ -73,9 +73,9 @@ export default function LoginPage({ notice }: { notice?: string }) {
         </div>
         <div className="max-w-md">
           <h2 className="text-[34px] leading-tight font-extrabold">گزارش روزانه پروژه‌ها،<br/>ساده و دقیق</h2>
-          <p className="mt-4 leading-relaxed text-[#d7e4f8]">ناظر مقیم گزارش را ثبت می‌کند، ادمین بررسی و تأیید می‌کند و همه‌چیز در یک جا نگهداری می‌شود.</p>
+          <p className="mt-4 leading-relaxed text-[#d7e4f8]">ناظر مقیم گزارش را ثبت می‌کند، ناظر عالی بررسی و تأیید می‌کند و ادمین اصلی کاربران و قراردادها را مدیریت می‌کند.</p>
           <ul className="mt-8 space-y-3 text-sm font-semibold text-[#e2edff]">
-            {['ثبت گزارش با کنترل خودکار داده‌ها', 'تأیید یا بازگشت برای اصلاح توسط ادمین', 'دسترسی جداگانه برای کاربر، ادمین و هاست'].map(item =>
+            {['ثبت گزارش با کنترل خودکار داده‌ها', 'تأیید یا بازگشت برای اصلاح توسط ناظر عالی', 'دسترسی جداگانه برای ناظر مقیم، ناظر عالی و ادمین اصلی'].map(item =>
               <li key={item} className="flex items-center gap-3"><span className="grid size-7 place-items-center rounded-lg bg-white/10 text-[#9fc7ff]"><Icon name="check" size={17}/></span>{item}</li>)}
           </ul>
         </div>
@@ -90,7 +90,7 @@ export default function LoginPage({ notice }: { notice?: string }) {
           </div>
           <section className={`${panel} p-5 sm:p-7`}>
             <h1 className="text-2xl font-extrabold">{mode === 'login' ? 'ورود به سامانه' : 'ساخت حساب جدید'}</h1>
-            <p className="mt-1 text-sm text-muted">{mode === 'login' ? 'نام کاربری و رمز عبور خود را وارد کنید.' : 'حساب تازه با نقش «کاربر» ساخته می‌شود.'}</p>
+            <p className="mt-1 text-sm text-muted">{mode === 'login' ? 'نام کاربری و رمز عبور خود را وارد کنید.' : 'حساب تازه با نقش «ناظر مقیم» ساخته می‌شود؛ ثبت گزارش بعد از تعیین ناظر عالی و قرارداد توسط ادمین اصلی فعال می‌شود.'}</p>
 
             <div role="tablist" aria-label="ورود یا ثبت‌نام" className="mt-5 flex gap-1 rounded-xl bg-[#eaf0f8] p-1">{tab('login', 'ورود')}{tab('signup', 'ثبت‌نام')}</div>
 
