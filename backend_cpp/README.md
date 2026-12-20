@@ -12,17 +12,20 @@
 
 ## ورود و نقش‌ها
 مسیرهای ورود مثل سرور بانک‌اند: `POST /auth/signup` (201) ← `POST /auth/login` (توکن + `expires_in`) ← هدر `Authorization: Bearer ...` ← `POST /auth/logout` ، و `GET /users/me`.
+ثبت‌نام: `national_code` (همان نام کاربری) ، `phone` (موبایل ۰۹...) ، `password` ، `full_name`. ورود: `username` همان کد ملی است (ارقام فارسی و صفرِ اول‌افتاده هم پذیرفته می‌شود).
+دانلود Excel: `GET /api/export?format=xlsx` (یا `csv`) برای ادمین اصلی و ناظر عالی؛ هر کس فقط گزارش‌های خودش را می‌گیرد.
 پاسخ‌ها `{"ok":true,"message":...,"data":...}` یا `{"ok":false,"error":...}` هستند. نقش‌ها: `supervisor` (کاربر) ، `approver` (ادمین) ، `host` (هاست).
 هر ناظر مقیم زیر نظر یک ناظر عالی است و فقط روی قراردادهای نام‌برده برای خودش گزارش می‌دهد؛ ناظر عالی فقط گزارش‌های زیردستان خودش را می‌بیند.
 مسیرهای مدیریت (فقط هاست): `POST /api/users/create` ، `POST /api/users/update` ، `GET /api/contracts` ، `POST /api/contracts/create|update|delete`. فایل‌ها: `users.json` ، `reports.json` ، `contracts.json`.
-هاست فقط با `./admin` و دستور `set_role <username> HOST` ساخته می‌شود؛ ادمین‌ها را هاست از داخل سایت می‌سازد (`POST /api/users/update` با `role`).
+هاست فقط با `./admin` و دستور `set_role <کد ملی> HOST` ساخته می‌شود؛ ادمین‌ها را هاست از داخل سایت می‌سازد (`POST /api/users/update` با `role`).
 
 ## فایل‌ها
 - `server_report.cpp` : سرور وب (httplib) — ثبت‌نام، ورود، گزارش، تأیید، کاربران، خروجی
 - `user.cpp` : هسته (حساب‌ها، گزارش‌ها، تحلیل پیام، کنترل، تأیید، خروجی) + برنامه کاربر (مثل `user.cpp` بانک)
 - `admin.cpp` : کنسول محلی مدیر: ساختن ناظر عالی، دسترسی قراردادها، آزمون مسیر چت
 - `json.hpp`, `picosha2.h`, `httplib.h` : از پروژه CH
-- `build_xlsx.py` : ساخت فایل اکسل از خروجی C++ (با `workbook_builder.py` قبلی)
+- `xlsx.h` : نویسنده‌ی فایل Excel (بدون کتابخانه‌ی بیرونی)؛ دکمه‌ی «دریافت فایل Excel» از آن استفاده می‌کند
+- `build_xlsx.py` : (اختیاری) ساخت فایل خلاصه‌ی قدیمی با `workbook_builder.py`
 - `config.example.json` : به `config.json` کپی و کامل شود (قراردادها، محورها، فعالیت‌ها)
 
 ## کامپایل و اجرا

@@ -4,31 +4,33 @@ import { ApiError } from '../auth/api'
 import { useSessionUser } from '../auth/AuthContext'
 import { Alert, Icon, Spinner, roleBadge, roleLabel } from '../auth/ui'
 import { inputStyle, muted, panel, primary, secondary } from '../reports/styles'
+import { normalizeNationalCode, toEn, validPhone } from '../auth/validators'
 import { adminApi } from './api'
 import type { Person, PersonInput } from './api'
 
-const toEn = (s: string) => s.replace(/[۰-۹]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)))
 const errorOf = (e: unknown, fallback: string) => e instanceof ApiError ? e.message : fallback
 
-type FormState = { username: string; password: string; full_name: string; role: 'supervisor' | 'approver'; phone: string; national_code: string; note: string; admin: string }
-const blank: FormState = { username: '', password: '', full_name: '', role: 'approver', phone: '', national_code: '', note: '', admin: '' }
+type FormState = { password: string; full_name: string; role: 'supervisor' | 'approver'; phone: string; national_code: string; note: string; admin: string }
+const blank: FormState = { password: '', full_name: '', role: 'approver', phone: '', national_code: '', note: '', admin: '' }
 
 // the form for a new person, or for editing one (host only)
 function PersonForm({ initial, admins, done, cancel }: { initial?: Person; admins: Person[]; done: (message: string) => void; cancel: () => void }) {
   const editing = initial !== undefined
   const [f, setF] = useState<FormState>(initial
-    ? { username: initial.username, password: '', full_name: initial.name, role: initial.role === 'approver' ? 'approver' : 'supervisor', phone: initial.phone, national_code: initial.national_code ?? '', note: initial.note ?? '', admin: initial.admin ?? '' }
+    ? { password: '', full_name: initial.name, role: initial.role === 'approver' ? 'approver' : 'supervisor', phone: initial.phone, national_code: initial.national_code ?? '', note: initial.note ?? '', admin: initial.admin ?? '' }
     : blank)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (key: keyof FormState, value: string) => setF(old => ({ ...old, [key]: value }))
   const label = 'grid gap-1.5 text-sm font-semibold'
+  const identity = editing && initial.username === initial.national_code   // the national code is his username: it cannot change
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
     if (!f.full_name.trim()) { setError('نام و نام خانوادگی را وارد کنید.'); return }
-    if (!editing && !f.username.trim()) { setError('نام کاربری را وارد کنید.'); return }
+    if (!editing && !normalizeNationalCode(f.national_code)) { setError('کد ملی نامعتبر است. کد ملی نام کاربری او می‌شود.'); return }
+    if (f.phone.trim() && !validPhone(f.phone)) { setError('شماره تلفن نامعتبر است (۱۱ رقم، مثل ۰۹۱۲۳۴۵۶۷۸۹).'); return }
     if (!editing && f.password.length < 4) { setError('رمز عبور باید حداقل ۴ نویسه باشد.'); return }
     setBusy(true); setError('')
     const body: PersonInput = { full_name: f.full_name.trim(), role: f.role, phone: toEn(f.phone).trim(), national_code: toEn(f.national_code).trim(), note: f.note, admin: f.role === 'supervisor' ? f.admin : '' }
@@ -38,7 +40,7 @@ function PersonForm({ initial, admins, done, cancel }: { initial?: Person; admin
         const unassigned = response.data?.unassigned ?? 0
         done(unassigned > 0 ? `ذخیره شد. ${unassigned} ناظر مقیم بدون ناظر عالی ماندند؛ برایشان ناظر عالی تعیین کنید.` : 'تغییرات ذخیره شد.')
       } else {
-        await adminApi.createPerson({ ...body, username: f.username.trim(), password: f.password })
+        await adminApi.createPerson({ ...body, password: f.password })
         done('کاربر ساخته شد.')
       }
     } catch (err) { setError(errorOf(err, 'ذخیره نشد.')); setBusy(false) }
@@ -62,11 +64,10 @@ function PersonForm({ initial, admins, done, cancel }: { initial?: Person; admin
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className={label}>نام و نام خانوادگی<input className={inputStyle} value={f.full_name} maxLength={80} placeholder="نام و نام خانوادگی" onChange={e => set('full_name', e.target.value)}/></label>
-        <label className={label}>نام کاربری{editing && <span className={`text-xs font-normal ${muted}`}> (قابل تغییر نیست)</span>}
-          <input dir="ltr" className={`${inputStyle} text-left`} value={f.username} disabled={editing} autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={e => set('username', e.target.value)}/>
+        <label className={label}>کد ملی (نام کاربری){identity && <span className={`text-xs font-normal ${muted}`}> (قابل تغییر نیست)</span>}
+          <input dir="ltr" inputMode="numeric" className={`${inputStyle} text-left`} value={f.national_code} disabled={identity} autoComplete="off" onChange={e => set('national_code', e.target.value)}/>
         </label>
         <label className={label}>شماره تلفن<input dir="ltr" inputMode="tel" className={`${inputStyle} text-left`} value={f.phone} placeholder="09123456789" onChange={e => set('phone', e.target.value)}/></label>
-        <label className={label}>کد ملی<input dir="ltr" inputMode="numeric" className={`${inputStyle} text-left`} value={f.national_code} onChange={e => set('national_code', e.target.value)}/></label>
         <label className={label}>{editing ? 'رمز جدید (فقط برای تغییر)' : 'رمز عبور'}
           <input dir="ltr" type="password" autoComplete="new-password" className={`${inputStyle} text-left`} value={f.password} placeholder={editing ? 'خالی = بدون تغییر' : 'حداقل ۴ نویسه'} onChange={e => set('password', e.target.value)}/>
         </label>
@@ -85,9 +86,11 @@ function PersonForm({ initial, admins, done, cancel }: { initial?: Person; admin
 function Details({ person, showPrivate }: { person: Person; showPrivate: boolean }) {
   const row = (title: string, value: string | undefined) => value ? <div><dt className="font-bold">{title}</dt><dd dir="ltr" className="text-start">{value}</dd></div> : null
   return <dl className={`grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3 ${muted}`}>
-    {row('نام کاربری', `@${person.username}`)}
+    {showPrivate && (person.national_code === person.username ? row('کد ملی (نام کاربری)', person.national_code) : <>
+      {row('نام کاربری', `@${person.username}`)}
+      {row('کد ملی', person.national_code)}
+    </>)}
     {row('شماره تلفن', person.phone)}
-    {showPrivate && row('کد ملی', person.national_code)}
     {person.contracts.length > 0 && <div><dt className="font-bold">قراردادها</dt><dd dir="ltr" className="text-start">{person.contracts.join('، ')}</dd></div>}
     {showPrivate && person.note && <div className="col-span-2 sm:col-span-3"><dt className="font-bold">توضیحات</dt><dd className="whitespace-pre-wrap">{person.note}</dd></div>}
   </dl>

@@ -3,15 +3,16 @@ import type { FormEvent } from 'react'
 import mark from '../../public/icon-512.png?url'
 import { useAuth } from './AuthContext'
 import { Alert, Icon, Spinner, inputStyle, panel, primary } from './ui'
+import { normalizeNationalCode, toEn, validMobile } from './validators'
 
 type Mode = 'login' | 'signup'
-const usernamePattern = /^[A-Za-z0-9_.]{3,32}$/
 
 // same rules the server applies, so most mistakes are caught before a request is sent
-function validate(mode: Mode, f: { fullName: string; username: string; password: string; confirm: string }): string | null {
+function validate(mode: Mode, f: { fullName: string; username: string; phone: string; password: string; confirm: string }): string | null {
   if (mode === 'signup' && !f.fullName.trim()) return 'نام و نام خانوادگی را وارد کنید.'
-  if (!f.username.trim()) return 'نام کاربری را وارد کنید.'
-  if (mode === 'signup' && !usernamePattern.test(f.username.trim())) return 'نام کاربری باید ۳ تا ۳۲ نویسه و فقط شامل حروف انگلیسی، عدد، _ یا . باشد.'
+  if (!f.username.trim()) return 'کد ملی را وارد کنید.'
+  if (mode === 'signup' && !normalizeNationalCode(f.username)) return 'کد ملی نامعتبر است. آن را دوباره بررسی کنید.'
+  if (mode === 'signup' && !validMobile(f.phone)) return 'شماره موبایل نامعتبر است (۱۱ رقم و شروع با ۰۹، مثل ۰۹۱۲۳۴۵۶۷۸۹).'
   if (!f.password) return 'رمز عبور را وارد کنید.'
   if (mode === 'signup' && f.password.length < 4) return 'رمز عبور باید حداقل ۴ نویسه باشد.'
   if (mode === 'signup' && f.password !== f.confirm) return 'تکرار رمز عبور با رمز عبور یکسان نیست.'
@@ -23,6 +24,7 @@ export default function LoginPage({ notice }: { notice?: string }) {
   const [mode, setMode] = useState<Mode>('login')
   const [fullName, setFullName] = useState('')
   const [username, setUsername] = useState('')
+  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
@@ -37,14 +39,15 @@ export default function LoginPage({ notice }: { notice?: string }) {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
-    const problem = validate(mode, { fullName, username, password, confirm })
+    const problem = validate(mode, { fullName, username, phone, password, confirm })
     if (problem) { setError(problem); setInfo(''); return }
     setBusy(true); setError(''); setInfo('')
     try {
       if (mode === 'signup') {
-        await signup(username, password, fullName)          // 201 User created ...
+        const code = normalizeNationalCode(username)         // the national code is the username
+        await signup(code, toEn(phone), password, fullName)  // 201 User created ...
         try {
-          await login(username, password)                   // ... then login, like the bank client does
+          await login(code, password)                       // ... then login, like the bank client does
         } catch {
           setMode('login'); setPassword(''); setConfirm('')
           setInfo('حساب ساخته شد. اکنون وارد شوید.')
@@ -104,11 +107,17 @@ export default function LoginPage({ notice }: { notice?: string }) {
                   <input className={`${inputStyle} ps-10`} value={fullName} maxLength={80} autoComplete="name" placeholder="نام و نام خانوادگی" onChange={e => setFullName(e.target.value)}/></span>
               </label>}
 
-              <label className="grid gap-1.5 text-sm font-semibold">نام کاربری
+              <label className="grid gap-1.5 text-sm font-semibold">کد ملی
                 <span className="relative"><span className="pointer-events-none absolute left-3 top-3 text-muted"><Icon name="user" size={18}/></span>
-                  <input dir="ltr" className={`${inputStyle} pl-10 text-left`} value={username} maxLength={32} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-                    autoComplete="username" placeholder={mode === 'signup' ? 'حروف انگلیسی و عدد، حداقل ۳ نویسه' : 'username'} onChange={e => setUsername(e.target.value)}/></span>
+                  <input dir="ltr" className={`${inputStyle} pl-10 text-left`} value={username} maxLength={32} inputMode={mode === 'signup' ? 'numeric' : undefined} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                    autoComplete="username" placeholder="0123456789" onChange={e => setUsername(e.target.value)}/></span>
               </label>
+              {mode === 'signup' && <p className="-mt-2 text-xs text-muted">کد ملی شما همان نام کاربری شما برای ورود است.</p>}
+
+              {mode === 'signup' && <label className="grid gap-1.5 text-sm font-semibold">شماره موبایل
+                <span className="relative"><span className="pointer-events-none absolute left-3 top-3 text-muted"><Icon name="user" size={18}/></span>
+                  <input dir="ltr" className={`${inputStyle} pl-10 text-left`} value={phone} maxLength={11} inputMode="tel" autoComplete="tel" placeholder="09123456789" onChange={e => setPhone(e.target.value)}/></span>
+              </label>}
 
               <label className="grid gap-1.5 text-sm font-semibold">رمز عبور
                 <span className="relative"><span className="pointer-events-none absolute left-3 top-3 text-muted"><Icon name="lock" size={18}/></span>

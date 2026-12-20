@@ -18,6 +18,7 @@
 #include <filesystem>
 #include "json.hpp"
 #include "picosha2.h"
+#include "xlsx.h"
 using namespace std;
 using json = nlohmann::json;
 
@@ -867,6 +868,10 @@ class ReportSystem{
         string supervisorNameOf(const Contract& c);
         bool validateNationalCode(string naCode);
         bool validatePhone(string phone);
+        bool validateMobile(string phone);
+        string normalizeNationalCode(string code);
+        User* findLoginUser(string input);
+        vector<XlsxSheet> exportSheets(User* viewer);
         bool CreateUser(string username, string password, string fullName, string role, string phone, string nationalCode, string note, string adminUsername, string& error);
         bool UpdateUser(User* target, const map<string, string>& changes, string& error, int& unassigned);
         bool SaveContract(Contract c, bool create, string& error);
@@ -877,9 +882,9 @@ class ReportSystem{
         int importConfigUsers();
         void saveUsers(){ userStorage.saveUser(users); }
         void saveReports(){ reportStorage.saveReports(reports, lastReportId); }
-        bool SignUp(string username, string password, string fullName, string& error);
+        bool SignUp(string nationalCode, string password, string fullName, string phone, string& error);
         bool Login(const string& username, const string& password);
-        void signUp(string username, string password, string fullName);
+        void signUp(string nationalCode, string password, string fullName, string phone);
         void login(string username, string password);
         void logout();
         void whoami();
@@ -1065,14 +1070,16 @@ int ReportSystem::importConfigUsers(){
     }
     return count;
 }
-bool ReportSystem::SignUp(string username, string password, string fullName, string& error){
+// the national code is the username; the mobile number is kept for a forgot-password code later
+bool ReportSystem::SignUp(string nationalCode, string password, string fullName, string phone, string& error){
     error = "";
     if(loggedIn != nullptr){
         error = "User already logged in";
         return false;
     }
-    if(!validateUsername(username)){
-        error = "Invalid username (3-32 characters: letters, digits, _ or .)";
+    string code = normalizeNationalCode(nationalCode);
+    if(code.empty()){
+        error = "Invalid national code";
         return false;
     }
     if(password.length() < 4){
@@ -1084,11 +1091,29 @@ bool ReportSystem::SignUp(string username, string password, string fullName, str
         error = "Full name is required (up to 80 characters)";
         return false;
     }
-    if(findUser(username) != nullptr){
+    phone = normalizeText(phone);
+    if(!validateMobile(phone)){
+        error = "Invalid mobile number";
+        return false;
+    }
+    if(findUser(code) != nullptr){
         error = "User already exists";
         return false;
     }
-    users.push_back(new User(username, password, fullName, order));
+    for(int i=0;i<users.size();i++){
+        if(users[i]->getNationalCode() == code){
+            error = "National code already registered";
+            return false;
+        }
+        if(users[i]->getPhone() == phone){
+            error = "Phone number already registered";
+            return false;
+        }
+    }
+    User* u = new User(code, password, fullName, order);
+    u->setNationalCode(code);
+    u->setPhone(phone);
+    users.push_back(u);
     order++;
     userStorage.saveUser(users);
     return true;
@@ -1097,7 +1122,7 @@ bool ReportSystem::Login(const string& username, const string& password){
     if(loggedIn != nullptr){
         return false;
     }
-    User* myUser = findUser(username);
+    User* myUser = findLoginUser(username);
     if(myUser == nullptr){
         return false;
     }
@@ -1107,9 +1132,9 @@ bool ReportSystem::Login(const string& username, const string& password){
     loggedIn = myUser;
     return true;
 }
-void ReportSystem::signUp(string username, string password, string fullName){
+void ReportSystem::signUp(string nationalCode, string password, string fullName, string phone){
     string error;
-    if(SignUp(username, password, fullName, error)){
+    if(SignUp(nationalCode, password, fullName, phone, error)){
         cout << "User created." << endl;
     }
     else{
@@ -1125,7 +1150,7 @@ void ReportSystem::login(string username, string password){
         cout << "Error: User already logged in." << endl;
         return;
     }
-    if(findUser(username) == nullptr){
+    if(findLoginUser(username) == nullptr){
         cout << "Error: User not found." << endl;
         return;
     }
@@ -1287,6 +1312,38 @@ static string padNationalCode(string code){
     }
     return code;
 }
+bool ReportSystem::validateMobile(string phone){
+    phone = normalizeText(phone);
+    if(phone.length() != 11 || phone.compare(0, 2, "09") != 0){
+        return false;
+    }
+    for(unsigned char ch : phone){
+        if(!isdigit(ch)){
+            return false;
+        }
+    }
+    return true;
+}
+// a valid national code in its 10-digit form ("" when it is not valid)
+string ReportSystem::normalizeNationalCode(string code){
+    code = normalizeText(code);
+    if(!validateNationalCode(code)){
+        return "";
+    }
+    return padNationalCode(code);
+}
+User* ReportSystem::findLoginUser(string input){
+    input = trimText(input);
+    User* u = findUser(input);
+    if(u != nullptr){
+        return u;
+    }
+    string code = normalizeNationalCode(input);
+    if(!code.empty()){
+        return findUser(code);
+    }
+    return nullptr;
+}
 // the host makes an account (admin or resident supervisor) and writes down his details
 bool ReportSystem::CreateUser(string username, string password, string fullName, string role, string phone, string nationalCode, string note, string adminUsername, string& error){
     error = "";
@@ -1366,6 +1423,14 @@ bool ReportSystem::UpdateUser(User* target, const map<string, string>& changes, 
         if(!phone.empty() && !validatePhone(phone)){
             error = "Invalid phone number";
             return false;
+        }
+        if(!phone.empty()){
+            for(int i=0;i<users.size();i++){
+                if(users[i] != target && users[i]->getPhone() == phone){
+                    error = "Phone number already registered";
+                    return false;
+                }
+            }
         }
     }
     if((it = changes.find("national_code")) != changes.end()){
@@ -2178,6 +2243,111 @@ json ReportSystem::buildRecords(){
     }
     return out;
 }
+// every report the viewer may see, ready for Excel: all reports together in one sheet (a row per activity) and the contracts in a second one.
+// The host gets everything; a senior supervisor gets only the reports of his own resident supervisors.
+vector<XlsxSheet> ReportSystem::exportSheets(User* viewer){
+    XlsxSheet rs;
+    rs.name = "گزارش‌ها";
+    rs.headers = {"شماره گزارش", "تاریخ گزارش", "شماره قرارداد", "نوع قرارداد", "محور", "نوع فعالیت", "سمت", "خط",
+                  "کیلومتر شروع", "کیلومتر پایان", "طول (متر)", "عرض متوسط (متر)", "سطح (متر مربع)", "آسفالت (تن)", "توضیح فعالیت",
+                  "ناظر مقیم", "ناظر عالی", "پیشرفت فیزیکی (٪)", "ساعت کار", "وضعیت کارگاه و هوا", "دما", "ماشین‌آلات فعال",
+                  "نیروی انسانی", "مصالح عمده وارده", "ایمنی و حوادث", "رویدادها و پیشنهادها",
+                  "وضعیت", "بررسی‌کننده", "دلیل برگشت", "تاریخ بررسی", "زمان ثبت"};
+    rs.widths = {10, 13, 14, 30, 22, 20, 12, 12, 13, 13, 12, 14, 14, 13, 28, 20, 20, 14, 14, 20, 14, 24, 16, 22, 24, 28, 16, 20, 28, 18, 18};
+    vector<Report*> list;
+    for(int i=0;i<reports.size();i++){
+        bool visible = (reports[i].status == "PENDING" || reports[i].status == "APPROVED" || reports[i].status == "REJECTED");
+        if(visible && isUnderAdmin(reports[i], viewer)){
+            list.push_back(&reports[i]);
+        }
+    }
+    stable_sort(list.begin(), list.end(), [](Report* a, Report* b){
+        if(a->date != b->date) return a->date < b->date;
+        return a->reportId < b->reportId;
+    });
+    auto num = [](const optional<double>& v){
+        return v.has_value() ? XlsxCell::Number(*v) : XlsxCell();
+    };
+    for(int i=0;i<list.size();i++){
+        Report* r = list[i];
+        Contract* c = findContract(r->contract);
+        User* sender = findUser(r->sender);
+        User* admin = (sender != nullptr && sender->getRole() == "SUPERVISOR") ? adminOf(sender) : nullptr;
+        NumberResult progress = parseNumber(jsonString(r->head, "progress"));
+        size_t rowsOfReport = r->activities.empty() ? 1 : r->activities.size();
+        for(size_t j=0;j<rowsOfReport;j++){
+            const Activity* a = r->activities.empty() ? nullptr : &r->activities[j];
+            vector<XlsxCell> row;
+            row.push_back(XlsxCell::Number(r->reportId));
+            row.push_back(XlsxCell::Text(r->date));
+            row.push_back(XlsxCell::Text(r->contract));
+            row.push_back(XlsxCell::Text(c != nullptr ? c->title : ""));
+            row.push_back(XlsxCell::Text(a != nullptr ? a->axis : ""));
+            row.push_back(XlsxCell::Text(a != nullptr ? a->type : NO_WORK));
+            row.push_back(XlsxCell::Text(a != nullptr ? a->side : ""));
+            row.push_back(XlsxCell::Text(a != nullptr ? a->line : ""));
+            row.push_back(a != nullptr ? num(a->kmStart) : XlsxCell());
+            row.push_back(a != nullptr ? num(a->kmEnd) : XlsxCell());
+            row.push_back(a != nullptr ? num(a->length) : XlsxCell());
+            row.push_back(a != nullptr ? num(a->width) : XlsxCell());
+            row.push_back(a != nullptr ? num(a->area) : XlsxCell());
+            row.push_back(a != nullptr ? num(a->tons) : XlsxCell());
+            row.push_back(XlsxCell::Text(a != nullptr ? a->notes : ""));
+            row.push_back(XlsxCell::Text(r->supervisor));
+            row.push_back(XlsxCell::Text(admin != nullptr ? admin->getFullName() : ""));
+            if(progress.state == 1 && progress.warn.empty()){
+                row.push_back(XlsxCell::Number(progress.value));
+            }
+            else{
+                row.push_back(XlsxCell::Text(jsonString(r->head, "progress")));
+            }
+            const char* extras[8] = {"hours", "weather", "temp", "machines", "workers", "materials", "safety", "events"};
+            for(int k=0;k<8;k++){
+                row.push_back(XlsxCell::Text(jsonString(r->head, extras[k])));
+            }
+            row.push_back(XlsxCell::Text(statusFa(r->status)));
+            row.push_back(XlsxCell::Text(r->reviewer));
+            row.push_back(XlsxCell::Text(r->rejectReason));
+            row.push_back(XlsxCell::Text(r->reviewedAt));
+            row.push_back(XlsxCell::Text(r->createdAt));
+            rs.rows.push_back(row);
+        }
+    }
+
+    XlsxSheet cs;
+    cs.name = "قراردادها";
+    cs.headers = {"شماره قرارداد", "نوع قرارداد", "محور", "پیمانکار", "مشاور", "ناظر مقیم", "ناظر عالی", "تعداد گزارش‌ها"};
+    cs.widths = {16, 34, 26, 26, 26, 22, 22, 14};
+    vector<Contract*> mine = contractsFor(viewer);
+    for(int i=0;i<mine.size();i++){
+        User* s2 = findUser(mine[i]->supervisorUsername);
+        User* admin = adminOf(s2);
+        string axes;
+        for(int k=0;k<mine[i]->axes.size();k++){
+            axes += (k ? "، " : "") + mine[i]->axes[k];
+        }
+        int count = 0;
+        for(int k=0;k<list.size();k++){
+            if(list[k]->contract == mine[i]->number){
+                count++;
+            }
+        }
+        vector<XlsxCell> row;
+        row.push_back(XlsxCell::Text(mine[i]->number));
+        row.push_back(XlsxCell::Text(mine[i]->title));
+        row.push_back(XlsxCell::Text(axes));
+        row.push_back(XlsxCell::Text(mine[i]->contractor));
+        row.push_back(XlsxCell::Text(mine[i]->consultant));
+        row.push_back(XlsxCell::Text(supervisorNameOf(*mine[i])));
+        row.push_back(XlsxCell::Text(admin != nullptr ? admin->getFullName() : ""));
+        row.push_back(XlsxCell::Number(count));
+        cs.rows.push_back(row);
+    }
+    vector<XlsxSheet> out;
+    out.push_back(rs);
+    out.push_back(cs);
+    return out;
+}
 string csvCell(const string& s){
     if(s.find_first_of(",\"\n\r") == string::npos){
         return s;
@@ -2283,15 +2453,17 @@ int main (){
             break;
         }
         if(cmd == "signUp"){
-            string fullName;
-            cout << "Enter Username: ";
+            string fullName, phone;
+            cout << "Enter National Code: ";
             cin >> username;
+            cout << "Enter Mobile Number: ";
+            cin >> phone;
             cout << "Enter Password: ";
             cin >> password;
             cout << "Enter Full Name: ";
             cin >> ws;
             getline(cin, fullName);
-            rs.signUp(username, password, fullName);
+            rs.signUp(username, password, fullName, phone);
             cout << endl;
         }
         else if(cmd == "login"){

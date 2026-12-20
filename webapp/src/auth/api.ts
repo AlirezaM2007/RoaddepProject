@@ -31,13 +31,15 @@ export class ApiError extends Error {
 
 // the server answers in short English messages (like the bank server); the site shows them in Persian
 const messages: Record<string, string> = {
-  'username, password and full_name are required': 'نام کاربری، رمز عبور و نام کامل را وارد کنید.',
+  'national_code, phone, password and full_name are required': 'نام، کد ملی، شماره موبایل و رمز عبور را وارد کنید.',
   'username and password are required': 'نام کاربری و رمز عبور را وارد کنید.',
   'Invalid username': 'نام کاربری نامعتبر است (۳ تا ۳۲ نویسه: حروف انگلیسی، عدد، _ یا .).',
   'Password must be at least 4 characters': 'رمز عبور باید حداقل ۴ نویسه باشد.',
   'Full name is required': 'نام و نام خانوادگی را وارد کنید.',
-  'User already exists': 'این نام کاربری قبلاً ثبت شده است.',
-  'User not found': 'کاربری با این نام کاربری پیدا نشد.',
+  'User already exists': 'با این کد ملی قبلاً ثبت‌نام شده است.',
+  'Invalid mobile number': 'شماره موبایل نامعتبر است (۱۱ رقم و شروع با ۰۹، مثل ۰۹۱۲۳۴۵۶۷۸۹).',
+  'Phone number already registered': 'این شماره تلفن قبلاً برای کاربر دیگری ثبت شده است.',
+  'User not found': 'کاربری با این کد ملی پیدا نشد.',
   'Wrong password': 'رمز عبور اشتباه است.',
   'Too many failed attempts; try again later': 'تلاش ناموفق زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.',
   'Too many sign-ups from this device': 'تعداد ثبت‌نام از این دستگاه زیاد است؛ بعداً امتحان کنید.',
@@ -96,9 +98,27 @@ export async function request<T>(method: string, path: string, body?: unknown, a
   return json as T
 }
 
+// a file the server sends (Excel): the answer is kept as a Blob
+export async function download(path: string): Promise<{ blob: Blob; filename: string }> {
+  const token = tokenStore.get()
+  let response: Response
+  try { response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} }) }
+  catch { throw new ApiError(0, 'اتصال به سرور برقرار نشد.') }
+  if (!response.ok) {
+    let json: any = null
+    try { json = await response.json() } catch { /* empty body */ }
+    const message = errorText(json?.error ?? 'خطای نامشخص')
+    if (response.status === 401) onUnauthorized(message)
+    throw new ApiError(response.status, message, json)
+  }
+  const match = (response.headers.get('Content-Disposition') ?? '').match(/filename="?([^";]+)"?/)
+  return { blob: await response.blob(), filename: match ? match[1]! : 'reports.xlsx' }
+}
+
 export const authApi = {
-  signup: (username: string, password: string, fullName: string) =>
-    request<{ ok: true; message: string }>('POST', '/auth/signup', { username, password, full_name: fullName }, false),
+  // the national code is the username; the mobile number is kept for a forgot-password code later
+  signup: (nationalCode: string, phone: string, password: string, fullName: string) =>
+    request<{ ok: true; message: string }>('POST', '/auth/signup', { national_code: nationalCode, phone, password, full_name: fullName }, false),
   login: (username: string, password: string) =>
     request<{ ok: true; data: { token: string; expires_in: number; user: SessionUser } }>('POST', '/auth/login', { username, password }, false),
   logout: () => request<{ ok: true }>('POST', '/auth/logout', {}),

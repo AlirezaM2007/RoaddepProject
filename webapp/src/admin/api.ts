@@ -7,7 +7,7 @@ export type Person = {
   national_code?: string; note?: string; admin?: string; admin_name?: string
 }
 export type PersonInput = {
-  username?: string; password?: string; full_name: string; role: 'supervisor' | 'approver'
+  password?: string; full_name: string; role: 'supervisor' | 'approver'
   phone: string; national_code: string; note: string; admin: string
 }
 export type ContractRow = {

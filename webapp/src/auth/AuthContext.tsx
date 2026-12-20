@@ -10,7 +10,7 @@ type AuthState =
 
 type AuthContextValue = {
   state: AuthState
-  signup: (username: string, password: string, fullName: string) => Promise<void>
+  signup: (nationalCode: string, phone: string, password: string, fullName: string) => Promise<void>
   login: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
 }
@@ -78,8 +78,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'authenticated', user: response.data.user })
   }, [])
 
-  const signup = useCallback(async (username: string, password: string, fullName: string) => {
-    await authApi.signup(username.trim(), password, fullName.trim())
+  const signup = useCallback(async (nationalCode: string, phone: string, password: string, fullName: string) => {
+    await authApi.signup(nationalCode, phone, password, fullName.trim())
   }, [])
 
   const logout = useCallback(async () => {

@@ -159,6 +159,8 @@ json reportJson(const Report& r) {
 // SignUp() explains itself in long sentences; the API answers with the short bank-style messages
 string signUpMessage(const string& e) {
     if (startsWith(e, "Invalid username")) return "Invalid username";
+    if (startsWith(e, "Invalid national code")) return "Invalid national code";
+    if (startsWith(e, "Invalid mobile")) return "Invalid mobile number";
     if (startsWith(e, "Password")) return "Password must be at least 4 characters";
     if (startsWith(e, "Full name")) return "Full name is required";
     return e;
@@ -173,7 +175,7 @@ int errorStatus(const string& e) {
     if (e == "User not found" || e == "Contract not found") return 404;
     if (e == "Access denied") return 403;
     if (startsWith(e, "User already") || startsWith(e, "Contract already") || e == "Contract has reports" ||
-        e == "National code already registered" || startsWith(e, "Unassign")) return 409;
+        e == "National code already registered" || e == "Phone number already registered" || startsWith(e, "Unassign")) return 409;
     return 422;
 }
 
@@ -263,14 +265,13 @@ int main() {
         if (tooMany(signupHits, ip, 3600, 10)) return sendError(res, 429, "Too many sign-ups from this device");
         json body = json::parse(req.body, nullptr, false);
         if (body.is_discarded() || !body.is_object()) return sendError(res, 400, "Bad request");
-        if (!body.contains("username") || !body.contains("password") || !body.contains("full_name") ||
-            !body["username"].is_string() || !body["password"].is_string() || !body["full_name"].is_string()) {
-            return sendError(res, 400, "username, password and full_name are required");
+        for (const char* key : {"national_code", "phone", "password", "full_name"}) {
+            if (!body.contains(key) || !body[key].is_string()) return sendError(res, 400, "national_code, phone, password and full_name are required");
         }
         signupHits[ip].push_back(time(nullptr));
         string error;
-        if (!rs.SignUp(body["username"].get<string>(), body["password"].get<string>(), body["full_name"].get<string>(), error)) {
-            if (error == "User already exists") return sendError(res, 409, error);
+        if (!rs.SignUp(body["national_code"].get<string>(), body["password"].get<string>(), body["full_name"].get<string>(), body["phone"].get<string>(), error)) {
+            if (errorStatus(error) == 409) return sendError(res, 409, error);
             return sendError(res, 422, signUpMessage(error));
         }
         sendOk(res, 201, "User created");
@@ -286,7 +287,7 @@ int main() {
             return sendError(res, 400, "username and password are required");
         }
         string username = trimText(body["username"].get<string>()), password = body["password"].get<string>();
-        User* u = rs.findUser(username);
+        User* u = rs.findLoginUser(username);
         if (u == nullptr) {
             loginFails[ip].push_back(time(nullptr));
             return sendError(res, 404, "User not found");
@@ -296,7 +297,7 @@ int main() {
             return sendError(res, 401, "Wrong password");
         }
         purgeExpiredSessions();
-        string token = newSession(username);
+        string token = newSession(u->getUsername());
         sendOk(res, 200, "Login successful", {{"token", token}, {"expires_in", sessionTimeoutSeconds}, {"user", userJson(u)}});
     });
 
@@ -459,8 +460,10 @@ int main() {
         json body = parseBody(req);
         string role = jsonString(body, "role") == "approver" ? "APPROVER" : (jsonString(body, "role") == "supervisor" ? "SUPERVISOR" : "");
         string error;
-        if (!rs.CreateUser(jsonString(body, "username"), jsonString(body, "password"), jsonString(body, "full_name"), role, jsonString(body, "phone"),
-                           jsonString(body, "national_code"), jsonString(body, "note"), jsonString(body, "admin"), error)) {
+        string code = rs.normalizeNationalCode(jsonString(body, "national_code"));
+        if (code.empty()) return sendError(res, 422, "Invalid national code");
+        if (!rs.CreateUser(code, jsonString(body, "password"), jsonString(body, "full_name"), role, jsonString(body, "phone"),
+                           code, jsonString(body, "note"), jsonString(body, "admin"), error)) {
             return sendError(res, errorStatus(error), error);
         }
         sendOk(res, 201, "User created");
@@ -533,19 +536,34 @@ int main() {
         sendOk(res, 200, "Contract deleted");
     });
 
+    // Excel (or CSV) of all reports in one file. The host gets every report; a senior supervisor only those of his own resident supervisors.
     server.Get("/api/export", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(appMutex);
-        User* u = authenticate(rs, req, res, true, true);
+        User* u = authenticate(rs, req, res, true);
         if (!u) return;
-        string format = req.has_param("format") ? req.get_param_value("format") : "csv";
-        rs.exportRecords();
-        string path = (format == "xlsx") ? rs.getOutputXlsx() : rs.getExportDir() + "/records.csv";
-        string data;
-        if (!readFile(path, data)) {
-            return sendError(res, 404, format == "xlsx" ? "فایل اکسل ساخته نشده است (xlsx_command در config.json را فعال کنید)" : "خروجی ساخته نشد");
+        string format = req.has_param("format") ? req.get_param_value("format") : "xlsx";
+        vector<XlsxSheet> sheets = rs.exportSheets(u);
+        string today = nowString().substr(0, 10);
+        if (format == "csv") {
+            string csv = "\xEF\xBB\xBF";
+            const XlsxSheet& sheet = sheets[0];
+            for (size_t k = 0; k < sheet.headers.size(); k++) csv += (k ? "," : "") + csvCell(sheet.headers[k]);
+            csv += "\n";
+            for (const auto& row : sheet.rows) {
+                for (size_t k = 0; k < sheet.headers.size(); k++) {
+                    string cell;
+                    if (k < row.size() && row[k].kind == 1) cell = row[k].text;
+                    else if (k < row.size() && row[k].kind == 2) cell = fmtNum(row[k].number);
+                    csv += (k ? "," : "") + csvCell(cell);
+                }
+                csv += "\n";
+            }
+            res.set_header("Content-Disposition", "attachment; filename=\"reports-" + today + ".csv\"");
+            res.set_content(csv, "text/csv; charset=utf-8");
+            return;
         }
-        res.set_header("Content-Disposition", format == "xlsx" ? "attachment; filename=\"report-summary.xlsx\"" : "attachment; filename=\"report-records.csv\"");
-        res.set_content(data, format == "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv; charset=utf-8");
+        res.set_header("Content-Disposition", "attachment; filename=\"reports-" + today + ".xlsx\"");
+        res.set_content(buildXlsx(sheets), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     });
 
     int hosts = 0;

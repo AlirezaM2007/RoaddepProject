@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import mark from '../public/icon-512.png?url'
 import { useSessionUser } from './auth/AuthContext'
-import { ApiError } from './auth/api'
+import { ApiError, download } from './auth/api'
 import { reportsApi } from './reports/api'
 import type { ApiReport } from './reports/api'
 import ReportDetails from './reports/ReportDetails'
@@ -12,6 +12,7 @@ import ReportForm from './reports/ReportForm'
 
 const icons = {
   grid: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></>,
+  download: <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>,
   users: <><path d="M16.5 20v-1.5a4 4 0 0 0-4-4h-6a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7.5" r="3.5"/><path d="M21.5 20v-1.5a4 4 0 0 0-3-3.9M15.5 4.1a3.5 3.5 0 0 1 0 6.8"/></>,
   contract: <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8m-8 4h4"/></>,
   file: <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8m-8 4h6"/></>,
@@ -246,6 +247,8 @@ export default function App({ account }: { account?: ReactNode } = {}) {
   const [query, setQuery] = useState('')
   const [modal, setModal] = useState<Report | null>(null)
   const [notice, setNotice] = useState('')
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
   const counts = { approved: 0, review: 0, rejected: 0 }
   for (const report of reports) counts[report.status]++
   const viewTitle = items.find(item => item.view === view)?.title ?? ''
@@ -271,6 +274,22 @@ export default function App({ account }: { account?: ReactNode } = {}) {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [user.role])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // one Excel file with all the reports this person may see (the host: all of them; a senior supervisor: his own supervisors')
+  async function exportExcel() {
+    if (exporting) return
+    setExporting(true); setExportError(''); setNotice('')
+    try {
+      const { blob, filename } = await download('/api/export?format=xlsx')
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url; link.download = filename
+      document.body.appendChild(link); link.click(); link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000)
+      setNotice('فایل Excel گزارش‌ها دریافت شد.')
+    } catch (e) { setExportError(e instanceof ApiError ? e.message : 'دریافت فایل ممکن نشد.') }
+    finally { setExporting(false) }
+  }
 
   function navigate(to: View) {
     setMenu(false)
@@ -310,6 +329,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
         </header>
         <main className="mx-auto max-w-[1550px] space-y-5 px-4 py-5 sm:px-7 sm:py-6 xl:px-8">
           {notice && <p role="status" className="rounded-xl border border-[#badfce] bg-[#e5f7ef] px-4 py-2 text-sm font-bold text-[#11604e]">{notice}</p>}
+          {exportError && <p role="alert" className="rounded-xl border border-[#f2c4c0] bg-[#fdeceb] px-4 py-2 text-sm font-bold text-[#8f1f19]">{exportError}</p>}
           {view === 'new' ? <ReportForm onSaved={load} goReports={() => navigate('reports')}/> : view === 'users' ? <UsersPage/> : view === 'contracts' ? <ContractsPage/> : <>
           {view === 'overview' ? <section className="relative isolate overflow-hidden rounded-[20px] bg-linear-to-l from-[#1e3f75] via-[#234d90] to-[#142e59] px-5 py-5 text-white sm:px-7">
             <HeroArt/>
@@ -318,10 +338,12 @@ export default function App({ account }: { account?: ReactNode } = {}) {
               <h1 className="mt-2 text-[25px] leading-tight font-extrabold sm:text-[32px]">سامانه گزارش روزانه نظارت</h1>
               <p className="mt-2 text-sm leading-relaxed text-[#e2edff]">ثبت، پیگیری و تحلیل گزارش‌های نظارتی در یک نگاه</p>
               <button type="button" onClick={() => navigate(user.role === 'supervisor' ? 'new' : 'reports')} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-extrabold text-[#1a468f] transition-colors hover:bg-[#e6efff]"><Icon name={user.role === 'supervisor' ? 'plus' : 'file'} size={18}/>{user.role === 'supervisor' ? 'ثبت گزارش جدید' : 'مشاهده گزارش‌ها'}</button>
+              {user.role !== 'supervisor' && <button type="button" disabled={exporting} onClick={() => void exportExcel()} className="ms-3 mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/50 px-4 text-sm font-extrabold text-white transition-colors hover:bg-white/10 disabled:cursor-wait disabled:opacity-70"><Icon name="download" size={18}/>{exporting ? 'در حال ساخت فایل…' : 'دریافت فایل Excel'}</button>}
             </div>
           </section> : <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h1 className="text-2xl font-extrabold">{viewTitle}</h1><p className="mt-1 text-sm text-muted dark:text-[#bac9df]">{view === 'analysis' ? 'روند ثبت و وضعیت گزارش‌های نظارتی' : 'جستجو و مشاهده گزارش‌های روزانه'}</p></div>
             {view === 'reports' && user.role === 'supervisor' && <button type="button" className={primary} onClick={() => navigate('new')}><Icon name="plus" size={18}/>ثبت گزارش جدید</button>}
+            {view === 'reports' && user.role !== 'supervisor' && <button type="button" className={primary} disabled={exporting} onClick={() => void exportExcel()}><Icon name="download" size={18}/>{exporting ? 'در حال ساخت فایل…' : 'دریافت فایل Excel'}</button>}
           </div>}
           {view !== 'reports' && <>
             <section aria-label="خلاصه گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
