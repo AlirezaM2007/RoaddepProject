@@ -147,7 +147,7 @@ string lowerText(string s) {
 json reportJson(const Report& r) {
     json acts = json::array();
     for (const Activity& a : r.getActivities()) {
-        acts.push_back({{"type", a.getType()}, {"axis", a.getAxis()}, {"km_start", numberOrNull(a.getKmStart())}, {"km_end", numberOrNull(a.getKmEnd())},
+        acts.push_back({{"type", a.getType()}, {"axis", a.getAxis()},{"county", a.getCounty()}, {"km_start", numberOrNull(a.getKmStart())}, {"km_end", numberOrNull(a.getKmEnd())},
                         {"length", numberOrNull(a.getLength())}, {"area", numberOrNull(a.getArea())}, {"tons", numberOrNull(a.getTons())},
                         {"side", a.getSide()}, {"line", a.getLine()}, {"notes", a.getNotes()}});
     }

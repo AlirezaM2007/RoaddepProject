@@ -52,7 +52,15 @@ export default function ReportDetails({ report, badge, isAdmin, onChanged }: {
     <div className="space-y-2">
       {report.activities.length === 0 && <p className="rounded-xl bg-[#f3f6fb] p-3 text-sm dark:bg-[#192e49]">این گزارش فعالیتی ندارد (بدون اجرا).</p>}
       {report.activities.map((a, i) => <div key={i} className="rounded-xl bg-[#f3f6fb] p-3 text-sm dark:bg-[#192e49]">
-        <p className="font-bold">{nf.format(i + 1)}) {a.type}{a.axis ? ` — ${a.axis}` : ''}</p>
+        <p className="font-bold">
+          {nf.format(i + 1)}) {a.type}
+          {a.axis ? ` — ${a.axis}` : ''}
+        </p>
+        {a.county && (
+          <p className={`mt-1 text-xs ${muted}`}>
+            شهرستان: {a.county}
+          </p>
+        )}
         <p className={muted}>
           {a.km_start !== null && a.km_end !== null ? `کیلومتر ${n(a.km_start)} تا ${n(a.km_end)} · ` : ''}
           طول {n(a.length)} م · سطح {n(a.area)} م² · {n(a.tons)} تن

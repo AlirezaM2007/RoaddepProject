@@ -405,6 +405,7 @@ class Activity{
     private:
         string type;
         string axis;
+        string county;
         string side;
         string line;
         string notes;
@@ -417,9 +418,10 @@ class Activity{
         friend class ReportSystem;
         friend class ReportStorage;
     public:
-        Activity():type(""),axis(""),side(""),line(""),notes(""){}
+        Activity():type(""),axis(""),county(""),side(""),line(""),notes(""){}
         string getType() const {return type;}
         string getAxis() const {return axis;}
+        string getCounty() const {return county;}
         string getSide() const {return side;}
         string getLine() const {return line;}
         string getNotes() const {return notes;}
@@ -503,6 +505,7 @@ void ReportStorage::saveReports(vector<Report>& reports, int lastReportId){
             json act;
             act["Type"] = a.type;
             act["Axis"] = a.axis;
+            act["County"] = a.county;
             act["Side"] = a.side;
             act["Line"] = a.line;
             act["KmStart"] = numberOrNull(a.kmStart);
@@ -556,6 +559,7 @@ bool ReportStorage::loadReports(vector<Report>& reports, int& lastReportId){
                         Activity a;
                         a.type = jsonString(ai, "Type");
                         a.axis = jsonString(ai, "Axis");
+                        a.county = jsonString(ai, "County");
                         a.side = jsonString(ai, "Side");
                         a.line = jsonString(ai, "Line");
                         a.kmStart = jsonNumber(ai, "KmStart");
@@ -1696,6 +1700,7 @@ void ReportSystem::validateReport(FieldMap& head, vector<FieldMap>& blocks, vect
         ActivityType at = types[tname];
         Activity rec;
         rec.type = at.name;
+        rec.county = getField(b, "county");
         rec.side = getField(b, "side");
         rec.line = getField(b, "line");
         rec.notes = getField(b, "notes");

@@ -8,11 +8,47 @@ import type { Meta, ReportPayload, SubmitResult } from './api'
 import { inputStyle, muted, panel, primary, secondary } from './styles'
 
 // ---------- the form data ----------
-type Act = { type: string; axis: string; km_start: string; km_end: string; side: string; line: string; length: string; width: string; area: string; tons: string; notes: string }
+type Act = { type: string; axis: string; county: string; km_start: string; km_end: string; side: string; line: string; length: string; width: string; area: string; tons: string; notes: string }
 type Draft = { date: string; contract: string; progress: string; extras: Record<string, string>; acts: Act[] }
 type Result = { sid?: number; errors: string[]; warnings: string[]; queued?: boolean }
 
 const NO_WORK = 'بدون اجرا'
+const counties = [
+  'مشهد',
+  'نیشابور',
+  'سبزوار',
+  'تربت حیدریه',
+  'تربت جام',
+  'قوچان',
+  'کاشمر',
+  'گناباد',
+  'تایباد',
+  'خواف',
+  'سرخس',
+  'فریمان',
+  'درگز',
+  'بردسکن',
+  'چناران',
+  'گلبهار',
+  'کلات',
+  'زاوه',
+  'باخرز',
+  'بجستان',
+  'جغتای',
+  'جوین',
+  'خلیل‌آباد',
+  'داورزن',
+  'رشتخوار',
+  'فیروزه',
+  'مه‌ولات',
+  'ششتمد',
+  'صالح‌آباد',
+  'زبرخان',
+  'کوهسرخ',
+  'میان‌جلگه',
+  'طرقبه شاندیز',
+  'خوشاب'
+]
 const extraFields: [string, string][] = [
   ['hours', 'ساعت کار'], ['weather', 'وضعیت کارگاه و هوا'], ['temp', 'دما (حداکثر/حداقل)'], ['machines', 'ماشین‌آلات فعال'],
   ['workers', 'نیروی انسانی (نفر)'], ['materials', 'مصالح عمده وارده'], ['safety', 'ایمنی و حوادث'], ['events', 'رویدادها و پیشنهادها'],
@@ -58,7 +94,20 @@ function todayShamsi(): string {
     return `${get('year')}/${get('month')}/${get('day')}`
   } catch { return '' }
 }
-const blankAct = (axes: string[]): Act => ({ type: '', axis: axes.length === 1 ? axes[0]! : '', km_start: '', km_end: '', side: '', line: '', length: '', width: '', area: '', tons: '', notes: '' })
+const blankAct = (axes: string[]): Act => ({
+  type: '',
+  axis: axes.length === 1 ? axes[0]! : '',
+  county: '',
+  km_start: '',
+  km_end: '',
+  side: '',
+  line: '',
+  length: '',
+  width: '',
+  area: '',
+  tons: '',
+  notes: ''
+})
 const newDraft = (meta: Meta): Draft => {
   const c = meta.contracts[0]
   return { date: todayShamsi(), contract: c?.number ?? '', progress: '', extras: {}, acts: [blankAct(c?.axes ?? [])] }
@@ -171,6 +220,11 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
 
   return (
     <form onSubmit={send} noValidate className="mx-auto max-w-[860px] space-y-5">
+      <datalist id="khorasan-counties">
+        {counties.map(county => (
+          <option key={county} value={county} />
+        ))}
+      </datalist>
       <div>
         <h1 className="text-2xl font-extrabold">ثبت گزارش روزانه</h1>
         <p className={`mt-1 text-sm ${muted}`}>اطلاعات گزارش روز را وارد کنید. بعد از ارسال، گزارش برای تأیید ادمین می‌رود.</p>
@@ -226,6 +280,16 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
           </label>
           {a.type && !noWork && <>
             <label className={label}>محور {select(a.axis, v => setAct(i, 'axis', v), contract.axes)}</label>
+            <label className={label}>شهرستان
+             <input
+                className={inputStyle}
+                list="khorasan-counties"
+                value={a.county}
+                onChange={e => setAct(i, 'county', e.target.value)}
+                placeholder="نام شهرستان را تایپ یا انتخاب کنید"
+                autoComplete="off"
+              />
+            </label>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className={label}>کیلومتر شروع{needsKm ? ' *' : ''}<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={a.km_start} placeholder="12+500" onChange={e => setAct(i, 'km_start', e.target.value)}/></label>
               <label className={label}>کیلومتر پایان{needsKm ? ' *' : ''}<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={a.km_end} placeholder="12.76" onChange={e => setAct(i, 'km_end', e.target.value)}/></label>

@@ -2,9 +2,17 @@ import { request } from '../auth/api'
 
 // What /api/reports returns for one report
 export type ApiActivity = {
-  type: string; axis: string; km_start: number | null; km_end: number | null
-  length: number | null; area: number | null; tons: number | null
-  side: string; line: string; notes: string
+  type: string
+  axis: string
+  county?: string
+  km_start: number | null
+  km_end: number | null
+  length: number | null
+  area: number | null
+  tons: number | null
+  side: string
+  line: string
+  notes: string
 }
 export type ApiStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'superseded'
 export type ApiReport = {
