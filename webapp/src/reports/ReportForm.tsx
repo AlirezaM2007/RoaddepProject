@@ -13,6 +13,21 @@ type Draft = { date: string; contract: string; progress: string; extras: Record<
 type Result = { sid?: number; errors: string[]; warnings: string[]; queued?: boolean }
 
 const NO_WORK = 'بدون اجرا'
+const weatherOptions = [
+  'صاف',
+  'آفتابی',
+  'نیمه‌ابری',
+  'ابری',
+  'تمام‌ابری',
+  'بارانی',
+  'رگبار باران',
+  'برفی',
+  'باران و برف',
+  'مه‌آلود',
+  'طوفانی',
+  'گردوخاکی',
+  'غبارآلود'
+]
 const counties = [
   'مشهد',
   'نیشابور',
@@ -50,8 +65,13 @@ const counties = [
   'خوشاب'
 ]
 const extraFields: [string, string][] = [
-  ['hours', 'ساعت کار'], ['weather', 'وضعیت کارگاه و هوا'], ['temp', 'دما (حداکثر/حداقل)'], ['machines', 'ماشین‌آلات فعال'],
-  ['workers', 'نیروی انسانی (نفر)'], ['materials', 'مصالح عمده وارده'], ['safety', 'ایمنی و حوادث'], ['events', 'رویدادها و پیشنهادها'],
+  ['weather', 'وضعیت کارگاه و هوا'],
+  ['temp', 'دما (حداکثر/حداقل)'],
+  ['machines', 'ماشین‌آلات فعال'],
+  ['workers', 'نیروی انسانی (نفر)'],
+  ['materials', 'مصالح عمده وارده'],
+  ['safety', 'ایمنی و حوادث'],
+  ['events', 'رویدادها و پیشنهادها'],
 ]
 const nf = new Intl.NumberFormat('fa-IR')
 const faDigits = '۰۱۲۳۴۵۶۷۸۹'
@@ -112,7 +132,24 @@ const newDraft = (meta: Meta): Draft => {
   const c = meta.contracts[0]
   return { date: todayShamsi(), contract: c?.number ?? '', progress: '', extras: {}, acts: [blankAct(c?.axes ?? [])] }
 }
-const payloadOf = (d: Draft): ReportPayload => ({ date: toEn(d.date), contract: d.contract, progress: toEn(d.progress), activities: d.acts, ...d.extras })
+const payloadOf = (d: Draft): ReportPayload => ({
+  date: toEn(d.date),
+  contract: d.contract,
+  progress: toEn(d.progress),
+  activities: d.acts,
+  ...d.extras,
+
+  temp: [
+    d.extras.temp_max ? `حداکثر ${d.extras.temp_max}` : '',
+    d.extras.temp_min ? `حداقل ${d.extras.temp_min}` : ''
+  ].filter(Boolean).join('، ') || d.extras.temp || '',  
+
+  // ذخیره ساعت شروع و پایان در فیلد قبلی بک‌اند
+  hours: [
+    d.extras.start_time,
+    d.extras.end_time
+  ].filter(Boolean).join(' تا ') || d.extras.hours || ''
+})
 
 // ---------- small browser storage helpers (a draft per user, and a queue for sends while offline) ----------
 function readJson<T>(key: string, fallback: T): T {
@@ -185,6 +222,29 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
   })
   const setAct = (index: number, key: keyof Act, value: string) => setDraft(d => d && { ...d, acts: d.acts.map((a, i) => i === index ? { ...a, [key]: value } : a) })
   const setExtra = (key: string, value: string) => setDraft(d => d && { ...d, extras: { ...d.extras, [key]: value } })
+  // ساعت شروع و پایان
+  const startTime = draft.extras.start_time ?? ''
+  const endTime = draft.extras.end_time ?? ''
+  // محاسبه مدت کارکرد
+  let durationMinutes = 0
+  if (startTime && endTime) {
+    const [sh, sm] = startTime.split(':').map(Number)
+    const [eh, em] = endTime.split(':').map(Number)
+    durationMinutes = (eh * 60 + em) - (sh * 60 + sm)
+    // پشتیبانی از شیفت شب
+    if (durationMinutes < 0) {
+      durationMinutes += 24 * 60
+    }
+  }
+  const durationHours = Math.floor(durationMinutes / 60)
+  const remainingMinutes = durationMinutes % 60
+  // تنظیم پایان کار روی ساعت فعلی
+  const setCurrentHour = () => {
+    const now = new Date()
+    const hours = String(now.getHours()).padStart(2, '0')
+    const minutes = String(now.getMinutes()).padStart(2, '0')
+    setExtra('end_time', `${hours}:${minutes}`)
+  }
   const addAct = () => setDraft(d => d && { ...d, acts: [...d.acts, blankAct(contract.axes)] })
   const removeAct = (index: number) => setDraft(d => d && { ...d, acts: d.acts.filter((_, i) => i !== index) })
 
@@ -313,9 +373,183 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
       })}
       <button type="button" className={`${secondary} w-full`} onClick={addAct}><Icon name="plus" size={18}/>افزودن فعالیت</button>
 
-      <h2 className={`px-1 text-sm font-bold ${muted}`}>سایر اطلاعات (اختیاری)</h2>
+      <h2 className={`px-1 text-sm font-bold ${muted}`}>
+        سایر اطلاعات (اختیاری)
+      </h2>
+
       <section className={`${panel} grid gap-4 p-4 sm:grid-cols-2 sm:p-5`}>
-        {extraFields.map(([key, title]) => <label key={key} className={label}>{title}<input className={inputStyle} value={draft.extras[key] ?? ''} onChange={e => setExtra(key, e.target.value)}/></label>)}
+
+        {/* بخش مدرن ساعت کاری */}
+        <div className="sm:col-span-2 rounded-2xl border border-[#dce5f2] bg-[#f7f9fd] p-4 dark:border-[#38516a] dark:bg-[#192e49]">
+
+          <div className="mb-4 flex items-center gap-2">
+            <span className="grid size-10 place-items-center rounded-xl bg-[#e5edff] text-brand dark:bg-[#29466e]">
+              <span className="text-xl">🕒</span>
+            </span>
+
+            <div>
+              <h3 className="font-extrabold">ساعت کاری</h3>
+              <p className={`mt-0.5 text-xs ${muted}`}>
+                ساعت شروع و پایان فعالیت امروز را مشخص کنید.
+              </p>
+            </div>
+          </div>
+
+          {/* ساعت شروع و پایان */}
+          <div className="grid gap-3 sm:grid-cols-2">
+
+            <label className={label}>
+              ساعت شروع
+
+              <input
+                type="time"
+                dir="ltr"
+                className={`${inputStyle} text-center text-lg font-bold`}
+                value={startTime}
+                onChange={e => setExtra('start_time', e.target.value)}
+              />
+            </label>
+
+            <label className={label}>
+              ساعت پایان
+
+              <input
+                type="time"
+                dir="ltr"
+                className={`${inputStyle} text-center text-lg font-bold`}
+                value={endTime}
+                onChange={e => setExtra('end_time', e.target.value)}
+              />
+            </label>
+
+          </div>
+
+        {/* انتخاب سریع شیفت */}
+        {/* تنظیم ساعت پایان با ساعت فعلی */}
+        <div className="mt-4 flex justify-start">
+          <button
+            type="button"
+            onClick={setCurrentHour}
+            className={secondary}
+          >
+            <span>🕒</span>
+            ثبت ساعت فعلی
+          </button>
+        </div>
+
+          {/* نمایش مدت کارکرد */}
+          {startTime && endTime && durationMinutes > 0 && (
+
+            <div
+              aria-live="polite"
+              className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[#b9e5d5] bg-[#e9f8f1] p-3 text-[#12664e] dark:border-[#276c59] dark:bg-[#153d37] dark:text-[#a6ebd2]"
+            >
+
+              <div className="flex items-center gap-2">
+                <Icon name="check" size={20}/>
+
+                <div>
+                  <p className="text-xs font-semibold">
+                    مدت زمان کارکرد
+                  </p>
+
+                  <p className="mt-1 text-lg font-extrabold">
+                    {nf.format(durationHours)} ساعت
+                    {remainingMinutes > 0 &&
+                      ` و ${nf.format(remainingMinutes)} دقیقه`
+                    }
+                  </p>
+                </div>
+              </div>
+
+              <span className="text-2xl">⏱️</span>
+
+            </div>
+
+          )}
+
+        </div>
+
+        {/* سایر اطلاعات */}
+        {extraFields.map(([key, title]) => (
+          key === 'temp' ? (
+            <div
+              key={key}
+              className="sm:col-span-2 rounded-2xl border border-[#dce5f2] bg-[#f7f9fd] p-4 dark:border-[#38516a] dark:bg-[#192e49]"
+            >
+              <div className="mb-4 flex items-center gap-2">
+                <span className="grid size-10 place-items-center rounded-xl bg-[#e5edff] text-xl dark:bg-[#29466e]">
+                  🌡️
+                </span>
+                <div>
+                  <h3 className="font-extrabold">دمای محیط</h3>
+                  <p className={`mt-1 text-xs ${muted}`}>
+                    دمای ثبت‌شده در محل اجرای پروژه
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className={label}>
+                  <span>☀️ حداکثر دما</span>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      dir="ltr"
+                      inputMode="decimal"
+                      className={`${inputStyle} pe-14 text-left font-bold`}
+                      value={draft.extras.temp_max ?? ''}
+                      onChange={e => setExtra('temp_max', e.target.value)}
+                    />
+                    <span className="absolute end-4 top-1/2 -translate-y-1/2 text-sm text-gray-500">
+                      °C
+                    </span>
+                  </div>
+                </label>
+
+                <label className={label}>
+                  <span>❄️ حداقل دما</span>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      dir="ltr"
+                      inputMode="decimal"
+                      className={`${inputStyle} pe-14 text-left font-bold`}
+                      value={draft.extras.temp_min ?? ''}
+                      onChange={e => setExtra('temp_min', e.target.value)}
+                    />
+                    <span className="absolute end-4 top-1/2 -translate-y-1/2 text-sm text-gray-500">
+                      °C
+                    </span>
+                  </div>
+                </label>
+              </div>
+            </div>
+          ) : (
+            <label key={key} className={label}>
+              {title}
+              {key === 'weather' ? (
+                <select
+                  className={inputStyle}
+                  value={draft.extras[key] ?? ''}
+                  onChange={e => setExtra(key, e.target.value)}
+                >
+                  <option value="">وضعیت هوا را انتخاب کنید</option>
+                  {weatherOptions.map(option => (
+                    <option key={option} value={option}>{option}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  className={inputStyle}
+                  value={draft.extras[key] ?? ''}
+                  onChange={e => setExtra(key, e.target.value)}
+                />
+              )}
+            </label>
+          )
+        ))}
+
       </section>
 
       <p className={`text-center text-xs ${muted}`}>پیش‌نویس به‌صورت خودکار روی همین دستگاه ذخیره می‌شود.</p>
