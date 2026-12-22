@@ -28,6 +28,20 @@ const weatherOptions = [
   'گردوخاکی',
   'غبارآلود'
 ]
+const machineOptions = [
+  'کامیون',
+  'فینیشر',
+  'غلطک چرخ لاستیکی',
+  'غلطک چرخ آهنی',
+  'بیل مکانیکی',
+  'تراکتور',
+  'میکسر',
+  'لودر',
+  'بولدوزر',
+  'گریدر',
+  'سواری',
+  'سایر'
+]
 const counties = [
   'مشهد',
   'نیشابور',
@@ -138,6 +152,16 @@ const payloadOf = (d: Draft): ReportPayload => ({
   progress: toEn(d.progress),
   activities: d.acts,
   ...d.extras,
+
+  machines: machineOptions
+    .map(name => {
+      const count = d.extras[`machine_count_${name}`]
+      return count && Number(count) > 0
+        ? `${name}: ${count} دستگاه`
+        : ''
+    })
+    .filter(Boolean)
+    .join('، ') || d.extras.machines || '',  
 
   temp: [
     d.extras.temp_max ? `حداکثر ${d.extras.temp_max}` : '',
@@ -471,63 +495,105 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
         </div>
 
         {/* سایر اطلاعات */}
-        {extraFields.map(([key, title]) => (
-          key === 'temp' ? (
-            <div
-              key={key}
-              className="sm:col-span-2 rounded-2xl border border-[#dce5f2] bg-[#f7f9fd] p-4 dark:border-[#38516a] dark:bg-[#192e49]"
-            >
-              <div className="mb-4 flex items-center gap-2">
-                <span className="grid size-10 place-items-center rounded-xl bg-[#e5edff] text-xl dark:bg-[#29466e]">
-                  🌡️
-                </span>
-                <div>
-                  <h3 className="font-extrabold">دمای محیط</h3>
+
+        {extraFields.map(([key, title]) => {
+          if (key === 'machines') {
+            return (
+              <div
+                key={key}
+                className="sm:col-span-2 rounded-2xl border border-[#dce5f2] bg-[#f7f9fd] p-4 dark:border-[#38516a] dark:bg-[#192e49]"
+              >
+                <div className="mb-4">
+                  <h3 className="font-extrabold">🚜 ماشین‌آلات فعال</h3>
                   <p className={`mt-1 text-xs ${muted}`}>
-                    دمای ثبت‌شده در محل اجرای پروژه
+                    ماشین‌آلات مورد استفاده را انتخاب و تعداد هرکدام را وارد کنید.
                   </p>
                 </div>
-              </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className={label}>
-                  <span>☀️ حداکثر دما</span>
-                  <div className="relative">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {machineOptions.map(name => {
+                    const countKey = `machine_count_${name}`
+                    const count = draft.extras[countKey] ?? ''
+
+                    return (
+                      <div key={name} className="rounded-xl border border-[#dce5f2] bg-white p-3 dark:border-[#38516a] dark:bg-[#203751]">
+                        <label className="flex cursor-pointer items-center gap-2 font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={!!count}
+                            onChange={e => setExtra(countKey, e.target.checked ? '1' : '')}
+                            className="size-4 accent-blue-600"
+                          />
+                          {name}
+                        </label>
+
+                        {!!count && (
+                          <div className="mt-3">
+                            <label className={label}>
+                              تعداد دستگاه
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                dir="ltr"
+                                inputMode="numeric"
+                                className={`${inputStyle} text-left`}
+                                value={count}
+                                onChange={e => {
+                                  const value = e.target.value
+                                  setExtra(countKey, value === '' ? '' : String(Math.max(1, Math.floor(Number(value) || 1))))
+                                }}
+                                placeholder="تعداد را وارد کنید"
+                              />
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          }
+
+          if (key === 'temp') {
+            return (
+              <div key={key} className="sm:col-span-2 rounded-2xl border border-[#dce5f2] bg-[#f7f9fd] p-4 dark:border-[#38516a] dark:bg-[#192e49]">
+                <h3 className="mb-4 font-extrabold">🌡️ دمای محیط</h3>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className={label}>
+                    ☀️ حداکثر دما
                     <input
                       type="number"
                       dir="ltr"
-                      inputMode="decimal"
-                      className={`${inputStyle} pe-14 text-left font-bold`}
+                      className={inputStyle}
                       value={draft.extras.temp_max ?? ''}
                       onChange={e => setExtra('temp_max', e.target.value)}
+                      placeholder="درجه سانتی‌گراد"
                     />
-                    <span className="absolute end-4 top-1/2 -translate-y-1/2 text-sm text-gray-500">
-                      °C
-                    </span>
-                  </div>
-                </label>
+                  </label>
 
-                <label className={label}>
-                  <span>❄️ حداقل دما</span>
-                  <div className="relative">
+                  <label className={label}>
+                    ❄️ حداقل دما
                     <input
                       type="number"
                       dir="ltr"
-                      inputMode="decimal"
-                      className={`${inputStyle} pe-14 text-left font-bold`}
+                      className={inputStyle}
                       value={draft.extras.temp_min ?? ''}
                       onChange={e => setExtra('temp_min', e.target.value)}
+                      placeholder="درجه سانتی‌گراد"
                     />
-                    <span className="absolute end-4 top-1/2 -translate-y-1/2 text-sm text-gray-500">
-                      °C
-                    </span>
-                  </div>
-                </label>
+                  </label>
+                </div>
               </div>
-            </div>
-          ) : (
+            )
+          }
+
+          return (
             <label key={key} className={label}>
               {title}
+
               {key === 'weather' ? (
                 <select
                   className={inputStyle}
@@ -548,7 +614,7 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
               )}
             </label>
           )
-        ))}
+        })}
 
       </section>
 
