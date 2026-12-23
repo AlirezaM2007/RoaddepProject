@@ -151,8 +151,12 @@ json reportJson(const Report& r) {
                         {"length", numberOrNull(a.getLength())}, {"area", numberOrNull(a.getArea())}, {"tons", numberOrNull(a.getTons())},
                         {"side", a.getSide()}, {"line", a.getLine()}, {"notes", a.getNotes()}});
     }
+    const json& head = r.getHead();
+    string workshopStatus = jsonString(head, "workshop_status");
+    string inactiveReason = jsonString(head, "inactive_reason");
     return {{"id", r.getReportId()}, {"date", r.getDate()}, {"contract", r.getContract()}, {"supervisor", r.getSupervisor()},
             {"status", lowerText(r.getStatus())}, {"reason", textOrNull(r.getRejectReason())}, {"reviewer", textOrNull(r.getReviewer())},
+            {"workshop_status", workshopStatus.empty() ? "active" : workshopStatus}, {"inactive_reason", textOrNull(inactiveReason)},
             {"created", r.getCreatedAt()}, {"reviewed", textOrNull(r.getReviewedAt())}, {"activities", acts}};
 }
 
