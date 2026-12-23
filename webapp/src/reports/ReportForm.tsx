@@ -1096,10 +1096,10 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
 
       </section>
 
-      <section className={\`${panel} grid gap-3 p-4 sm:p-5\`}>
+      <section className={`${panel} grid gap-3 p-4 sm:p-5`}>
         <div>
           <h2 className="text-base font-extrabold">پیوست‌های گزارش</h2>
-          <p className={\`${muted} mt-1 text-xs\`}>حداکثر ۲۰ فایل؛ هر فایل تا ۵۰ مگابایت و مجموع فایل‌ها تا ۲۰۰ مگابایت. فرمت‌های مجاز: JPG، PNG، WEBP، PDF، DOCX، XLSX و CSV.</p>
+          <p className={`${muted} mt-1 text-xs`}>حداکثر ۲۰ فایل؛ هر فایل تا ۵۰ مگابایت و مجموع فایل‌ها تا ۲۰۰ مگابایت. فرمت‌های مجاز: JPG، PNG، WEBP، PDF، DOCX، XLSX و CSV.</p>
         </div>
         <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.xlsx,.csv" className={inputStyle} onChange={e => {
           const picked = Array.from(e.target.files ?? [])
