@@ -471,6 +471,7 @@ class Report{
         string getRejectReason() const {return rejectReason;}
         string getCreatedAt() const {return createdAt;}
         const vector<Activity>& getActivities() const {return activities;}
+        const json& getHead() const {return head;}
         void setStatus(string s){status = s;}
 };
 class ReportStorage{
@@ -1664,7 +1665,17 @@ void ReportSystem::validateReport(FieldMap& head, vector<FieldMap>& blocks, vect
     if(getField(head, "supervisor").empty()){
         errors.push_back("نام ناظر مقیم نوشته نشده");
     }
-    if(blocks.empty()){
+    string workshopStatus = getField(head, "workshop_status");
+    string inactiveReason = trimText(getField(head, "inactive_reason"));
+    bool workshopInactive = (workshopStatus == "inactive");
+
+    if(!workshopStatus.empty() && workshopStatus != "active" && workshopStatus != "inactive"){
+        errors.push_back("وضعیت کارگاه نامعتبر است");
+    }
+    if(workshopInactive && inactiveReason.empty()){
+        errors.push_back("دلیل غیرفعال بودن کارگاه نوشته نشده است");
+    }
+    if(!workshopInactive && blocks.empty()){
         errors.push_back("هیچ بلوک «📍 فعالیت» پر نشده است");
     }
     map<string, ActivityType> types;
