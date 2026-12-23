@@ -358,8 +358,24 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
   async function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy || !draft || !meta) return
-    setBusy(true); setResult(null)
-    const payload = payloadOf(draft)
+    if (draft.extras.workshop_status === 'inactive' &&
+        !draft.extras.inactive_reason?.trim()) {
+      setResult({
+        errors: ['لطفاً دلیل غیرفعال بودن کارگاه را وارد کنید.'],
+        warnings: [],
+      })
+      return
+    }
+
+    setBusy(true)
+    setResult(null)
+
+    const payload = payloadOf({
+      ...draft,
+      acts: draft.extras.workshop_status === 'inactive'
+        ? []
+        : draft.acts,
+    })
     try {
       const response: SubmitResult = await reportsApi.submit(payload)
       setDraft(newDraft(meta))
@@ -429,8 +445,100 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
           <div><dt className="font-bold">پیمانکار</dt><dd>{contract.contractor || '—'}</dd></div>
           <div><dt className="font-bold">مشاور</dt><dd>{contract.consultant || '—'}</dd></div>
         </dl>
+        {/* وضعیت فعالیت کارگاه */}
+        <div className="sm:col-span-2 rounded-2xl border border-[#dce5f2] bg-[#f8fafd] p-4 dark:border-[#38516a] dark:bg-[#192e49]">
+          <div className="mb-3">
+            <h3 className="text-sm font-extrabold">وضعیت فعالیت کارگاه</h3>
+            <p className={`mt-1 text-xs ${muted}`}>
+              وضعیت فعالیت کارگاه را در تاریخ این گزارش مشخص کنید.
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                setExtra('workshop_status', 'active')
+                setExtra('inactive_reason', '')
+              }}
+              className={`rounded-xl border-2 p-3 text-right transition-all ${
+                draft.extras.workshop_status !== 'inactive'
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300'
+                  : 'border-[#dce5f2] bg-white dark:border-[#38516a] dark:bg-[#203751]'
+              }`}
+            >
+              <span className="block text-sm font-extrabold">کارگاه فعال است</span>
+              <span className="mt-1 block text-xs opacity-70">
+                امکان ثبت فعالیت‌های اجرایی
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setExtra('workshop_status', 'inactive')}
+              className={`rounded-xl border-2 p-3 text-right transition-all ${
+                draft.extras.workshop_status === 'inactive'
+                  ? 'border-red-500 bg-red-50 text-red-800 dark:bg-red-950/30 dark:text-red-300'
+                  : 'border-[#dce5f2] bg-white dark:border-[#38516a] dark:bg-[#203751]'
+              }`}
+            >
+              <span className="block text-sm font-extrabold">کارگاه فعال نیست</span>
+              <span className="mt-1 block text-xs opacity-70">
+                ثبت گزارش عدم فعالیت
+              </span>
+            </button>
+          </div>
+
+          {draft.extras.workshop_status === 'inactive' && (
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/20">
+              <label className="mb-3 block text-sm font-extrabold text-red-800 dark:text-red-300">
+                دلیل غیرفعال بودن کارگاه *
+              </label>
+
+              <div className="mb-3 flex flex-wrap gap-2">
+                {[
+                  'شرایط نامساعد جوی و بارندگی',
+                  'یخبندان و برودت هوا',
+                  'عدم تأمین مصالح',
+                  'نقص فنی ماشین‌آلات',
+                  'تعطیلات رسمی',
+                  'دستور کارفرما',
+                  'عدم تخصیص اعتبار',
+                  'سایر موارد',
+                ].map(reason => (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => {
+                      const current = draft.extras.inactive_reason ?? ''
+                      setExtra(
+                        'inactive_reason',
+                        current
+                          ? `${current}، ${reason}`
+                          : reason
+                      )
+                    }}
+                    className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-800 transition hover:border-red-400 hover:bg-red-100 dark:border-red-900 dark:bg-[#291d27] dark:text-red-300"
+                  >
+                    {reason}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                className={`${inputStyle} min-h-24 resize-y`}
+                placeholder="دلیل عدم فعالیت و توضیحات تکمیلی را بنویسید..."
+                value={draft.extras.inactive_reason ?? ''}
+                onChange={e => setExtra('inactive_reason', e.target.value)}
+              />
+
+            </div>
+          )}
+        </div>
       </section>
 
+      {draft.extras.workshop_status !== 'inactive' && (
+        <>
       <h2 className={`px-1 text-sm font-bold ${muted}`}>فعالیت‌های امروز</h2>
       {draft.acts.map((a, i) => {
         const noWork = a.type === NO_WORK
@@ -890,51 +998,3 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
                   </label>
 
                   <label className={label}>
-                    ❄️ حداقل دما
-                    <input
-                      type="number"
-                      dir="ltr"
-                      className={inputStyle}
-                      value={draft.extras.temp_min ?? ''}
-                      onChange={e => setExtra('temp_min', e.target.value)}
-                      placeholder="درجه سانتی‌گراد"
-                    />
-                  </label>
-                </div>
-              </div>
-            )
-          }
-
-          return (
-            <label key={key} className={label}>
-              {title}
-
-              {key === 'weather' ? (
-                <select
-                  className={inputStyle}
-                  value={draft.extras[key] ?? ''}
-                  onChange={e => setExtra(key, e.target.value)}
-                >
-                  <option value="">وضعیت هوا را انتخاب کنید</option>
-                  {weatherOptions.map(option => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  className={inputStyle}
-                  value={draft.extras[key] ?? ''}
-                  onChange={e => setExtra(key, e.target.value)}
-                />
-              )}
-            </label>
-          )
-        })}
-
-      </section>
-
-      <p className={`text-center text-xs ${muted}`}>پیش‌نویس به‌صورت خودکار روی همین دستگاه ذخیره می‌شود.</p>
-      <button type="submit" disabled={busy} className={`${primary} w-full`}>{busy ? <><Spinner/>در حال ارسال…</> : 'ثبت و ارسال گزارش'}</button>
-    </form>
-  )
-}
