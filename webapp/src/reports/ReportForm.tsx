@@ -328,15 +328,24 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
 
   useEffect(() => { if (draft) writeJson(draftKey, draft) }, [draft, draftKey])
 
-  // Offline reports and their binary attachments are kept together in IndexedDB.
+  // Send both older JSON-only queued reports and new reports with attachments.
   useEffect(() => {
     let running = false
     async function flush() {
       if (running) return
       running = true
       try {
-        const items = await readPendingReports()
+        const legacy = readJson<ReportPayload[]>(queueKey, [])
+        const legacyLeft: ReportPayload[] = []
         let sent = 0
+        for (const payload of legacy) {
+          try { await reportsApi.submit(payload); sent++ }
+          catch (e) {
+            if (!(e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401)) legacyLeft.push(payload)
+          }
+        }
+        writeJson(queueKey, legacyLeft)
+        const items = await readPendingReports()
         for (const item of items) {
           try {
             const files = item.files.map((blob, index) => new File([blob], item.names[index] ?? 'attachment', { type: blob.type }))
@@ -347,7 +356,7 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
             else break
           }
         }
-        setQueued((await readPendingReports()).length)
+        setQueued(legacyLeft.length + (await readPendingReports()).length)
         if (sent) onSaved()
       } catch { /* IndexedDB may be unavailable */ }
       finally { running = false }
