@@ -103,6 +103,87 @@ function num(value: string): number | null {
   return m ? Number(m[0]) : NaN
 }
 const valid = (v: number | null): v is number => v !== null && !Number.isNaN(v)
+// ---------- مصالح عمده وارده ----------
+type MaterialKey =
+  | 'bitumen'
+  | 'cement'
+  | 'rebar'
+  | 'sand'
+  | 'lime'
+  | 'base'
+
+type MaterialEntry = {
+  name: string
+  quantity: string
+}
+
+type MaterialsData = Record<MaterialKey, string> & {
+  custom: MaterialEntry[]
+}
+
+const materialDefinitions: {
+  key: MaterialKey
+  label: string
+  en: string
+  steps: number[]
+}[] = [
+  { key: 'bitumen', label: 'قیر', en: 'BITUMEN', steps: [1, 5, 10] },
+  { key: 'cement', label: 'سیمان', en: 'CEMENT', steps: [1, 5, 10] },
+  { key: 'rebar', label: 'میلگرد', en: 'REBAR', steps: [1, 5, 10] },
+  { key: 'sand', label: 'شن و ماسه', en: 'AGGREGATE', steps: [5, 10, 20] },
+  { key: 'lime', label: 'آهک', en: 'LIME', steps: [1, 5, 10] },
+  { key: 'base', label: 'بیس و ساب‌بیس', en: 'BASE COURSE', steps: [10, 20, 50] },
+]
+
+const emptyMaterials = (): MaterialsData => ({
+  bitumen: '',
+  cement: '',
+  rebar: '',
+  sand: '',
+  lime: '',
+  base: '',
+  custom: [],
+})
+
+function readMaterials(raw?: string): MaterialsData {
+  const empty = emptyMaterials()
+
+  if (!raw) return empty
+
+  try {
+    const parsed = JSON.parse(raw) as Partial<MaterialsData>
+
+    return {
+      bitumen: typeof parsed.bitumen === 'string' ? parsed.bitumen : '',
+      cement: typeof parsed.cement === 'string' ? parsed.cement : '',
+      rebar: typeof parsed.rebar === 'string' ? parsed.rebar : '',
+      sand: typeof parsed.sand === 'string' ? parsed.sand : '',
+      lime: typeof parsed.lime === 'string' ? parsed.lime : '',
+      base: typeof parsed.base === 'string' ? parsed.base : '',
+      custom: Array.isArray(parsed.custom)
+        ? parsed.custom.filter(
+            item =>
+              item &&
+              typeof item.name === 'string' &&
+              typeof item.quantity === 'string'
+          )
+        : [],
+    }
+  } catch {
+    // حفظ متن مصالح قدیمی برای جلوگیری از حذف اطلاعات قبلی
+    return {
+      ...empty,
+      custom: [{ name: raw, quantity: '' }],
+    }
+  }
+}
+
+function materialNumber(value: string): number {
+  const result = num(value)
+  return result !== null && valid(result) && result >= 0
+    ? result
+    : 0
+}
 
 // live hints under each activity (the server checks the same things when you send)
 function hints(a: Act): { text: string; warn: boolean }[] {
@@ -191,6 +272,8 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
   const [queued, setQueued] = useState(() => readJson<ReportPayload[]>(queueKey, []).length)
+  const [customMaterialName, setCustomMaterialName] = useState('')
+  const [customMaterialQuantity, setCustomMaterialQuantity] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -497,6 +580,238 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
         {/* سایر اطلاعات */}
 
         {extraFields.map(([key, title]) => {
+          if (key === 'materials') {
+            const materials = readMaterials(draft.extras.materials)
+
+            const updateMaterials = (next: MaterialsData) => {
+              setExtra('materials', JSON.stringify(next))
+            }
+
+            const total = materialDefinitions.reduce(
+              (sum, item) => sum + materialNumber(materials[item.key]),
+              0
+            ) + materials.custom.reduce(
+              (sum, item) => sum + materialNumber(item.quantity),
+              0
+            )
+
+            const addCustomMaterial = () => {
+              const name = customMaterialName.trim()
+              const quantity = customMaterialQuantity.trim()
+
+              if (!name || !quantity || materialNumber(quantity) <= 0) return
+
+              updateMaterials({
+                ...materials,
+                custom: [
+                  ...materials.custom,
+                  { name, quantity: toEn(quantity) },
+                ],
+              })
+
+              setCustomMaterialName('')
+              setCustomMaterialQuantity('')
+            }
+
+            return (
+              <section
+                key={key}
+                className="sm:col-span-2 overflow-hidden rounded-2xl border border-[#dce5f2] bg-white dark:border-[#38516a] dark:bg-[#14253d]"
+              >
+                {/* عنوان بخش */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e8edf5] p-4 dark:border-[#38516a]">
+                  <div>
+                    <h3 className="text-base font-extrabold">
+                      مصالح عمده وارده
+                    </h3>
+                    <p className={`mt-1 text-xs ${muted}`}>
+                      مقدار مصالح ورودی کارگاه را برحسب تن وارد کنید.
+                    </p>
+                  </div>
+
+                  <span className="rounded-lg border border-[#dce5f2] bg-[#f5f8fd] px-3 py-1.5 text-xs font-bold text-brand dark:border-[#38516a] dark:bg-[#203751]">
+                    واحد اندازه‌گیری: تن
+                  </span>
+                </div>
+
+                {/* کارت‌های مصالح */}
+                <div className="grid gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-3">
+                  {materialDefinitions.map(item => (
+                    <div
+                      key={item.key}
+                      className="group grid gap-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafd] p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md dark:border-[#38516a] dark:bg-[#192e49]"
+                    >
+                      <div className="flex items-start justify-between">
+                        <div>
+                          <h4 className="text-sm font-extrabold text-[#26364d] dark:text-white">
+                            {item.label}
+                          </h4>
+                          <p className="mt-1 text-[10px] font-semibold tracking-[0.14em] text-muted">
+                            {item.en}
+                          </p>
+                        </div>
+
+                        <span className="mt-1 size-2 rounded-full bg-brand/70 transition-colors group-focus-within:bg-blue-500" />
+                      </div>
+
+                      {/* ورودی مقدار */}
+                      <div className="relative">
+                        <input
+                          type="text"
+                          dir="ltr"
+                          inputMode="decimal"
+                          className={`${inputStyle} pe-12 text-left font-bold tabular-nums`}
+                          placeholder="۰"
+                          value={materials[item.key]}
+                          onChange={e =>
+                            updateMaterials({
+                              ...materials,
+                              [item.key]: e.target.value,
+                            })
+                          }
+                        />
+
+                        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs font-semibold text-muted">
+                          تن
+                        </span>
+                      </div>
+
+                      {/* افزایش سریع */}
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {item.steps.map(step => (
+                          <button
+                            key={step}
+                            type="button"
+                            onClick={() => {
+                              const current = materialNumber(materials[item.key])
+                              const next = Number((current + step).toFixed(2))
+
+                              updateMaterials({
+                                ...materials,
+                                [item.key]: String(next),
+                              })
+                            }}
+                            className="rounded-lg border border-[#dce5f2] bg-white py-1.5 text-xs font-bold text-[#52647e] transition-all hover:border-brand hover:bg-[#edf3fd] hover:text-brand dark:border-[#38516a] dark:bg-[#203751] dark:text-[#d4e0f2] dark:hover:bg-[#29466e]"
+                          >
+                            +{nf.format(step)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* سایر مصالح */}
+                <div className="mx-3 mb-3 rounded-xl border border-dashed border-[#cbd6e5] p-3 dark:border-[#38516a] sm:mx-4 sm:mb-4 sm:p-4">
+                  <div className="mb-3">
+                    <h4 className="text-sm font-extrabold">
+                      سایر مصالح
+                    </h4>
+                    <p className={`mt-1 text-xs ${muted}`}>
+                      مصالحی که در فهرست بالا وجود ندارند اضافه کنید.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_auto]">
+                    <input
+                      className={inputStyle}
+                      placeholder="نام مصالح"
+                      value={customMaterialName}
+                      onChange={e => setCustomMaterialName(e.target.value)}
+                    />
+
+                    <div className="relative">
+                      <input
+                        type="text"
+                        dir="ltr"
+                        inputMode="decimal"
+                        className={`${inputStyle} pe-12 text-left`}
+                        placeholder="مقدار"
+                        value={customMaterialQuantity}
+                        onChange={e => setCustomMaterialQuantity(e.target.value)}
+                      />
+                      <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted">
+                        تن
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={
+                        !customMaterialName.trim() ||
+                        materialNumber(customMaterialQuantity) <= 0
+                      }
+                      onClick={addCustomMaterial}
+                      className={`${primary} disabled:opacity-40`}
+                    >
+                      <Icon name="plus" size={17} />
+                      افزودن
+                    </button>
+                  </div>
+
+                  {/* فهرست مصالح اختصاصی ثبت‌شده */}
+                  {materials.custom.length > 0 && (
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {materials.custom.map((item, index) => (
+                        <div
+                          key={index}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-[#dce5f2] bg-[#f8fafd] p-3 dark:border-[#38516a] dark:bg-[#203751]"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold">
+                              {item.name}
+                            </p>
+                            <p className={`mt-1 text-xs ${muted}`}>
+                              {item.quantity
+                                ? `${nf.format(materialNumber(item.quantity))} تن`
+                                : 'مقدار ثبت نشده'}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            aria-label={`حذف ${item.name}`}
+                            onClick={() =>
+                              updateMaterials({
+                                ...materials,
+                                custom: materials.custom.filter(
+                                  (_, i) => i !== index
+                                ),
+                              })
+                            }
+                            className="grid size-9 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
+                          >
+                            <Icon name="trash" size={17} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* جمع کل */}
+                <div className="mx-3 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce5f2] bg-[#f1f5fb] p-4 dark:border-[#38516a] dark:bg-[#203751] sm:mx-4 sm:mb-4">
+                  <div>
+                    <p className="text-sm font-bold">
+                      مجموع مصالح وارده
+                    </p>
+                    <p className={`mt-1 text-xs ${muted}`}>
+                      مجموع تمام مقادیر ثبت‌شده
+                    </p>
+                  </div>
+
+                  <div className="flex items-baseline gap-2" aria-live="polite">
+                    <span className="text-2xl font-extrabold tabular-nums text-brand">
+                      {nf.format(Number(total.toFixed(1)))}
+                    </span>
+                    <span className="text-sm font-semibold text-muted">
+                      تن
+                    </span>
+                  </div>
+                </div>
+              </section>
+            )
+          }
           if (key === 'machines') {
             return (
               <div
