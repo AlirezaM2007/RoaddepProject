@@ -243,7 +243,7 @@ int main() {
     }
 
     httplib::Server server;
-    server.set_payload_max_length(1024 * 1024);
+    server.set_payload_max_length(200 *1024 * 1024);
     if (!server.set_mount_point("/app", webDir)) {
         cout << "Error: webapp folder not found: " << webDir << endl;
         cout << "Build the site first:  cd ../webapp && npm install && npm run build" << endl;
