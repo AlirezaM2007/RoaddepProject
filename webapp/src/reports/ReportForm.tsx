@@ -998,3 +998,51 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
                   </label>
 
                   <label className={label}>
+                    ❄️ حداقل دما
+                    <input
+                      type="number"
+                      dir="ltr"
+                      className={inputStyle}
+                      value={draft.extras.temp_min ?? ''}
+                      onChange={e => setExtra('temp_min', e.target.value)}
+                      placeholder="درجه سانتی‌گراد"
+                    />
+                  </label>
+                </div>
+              </div>
+            )
+          }
+
+          return (
+            <label key={key} className={label}>
+              {title}
+
+              {key === 'weather' ? (
+                <select
+                  className={inputStyle}
+                  value={draft.extras[key] ?? ''}
+                  onChange={e => setExtra(key, e.target.value)}
+                >
+                  <option value="">وضعیت هوا را انتخاب کنید</option>
+                  {weatherOptions.map(option => (
+                    <option key={option} value={option}>{option}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  className={inputStyle}
+                  value={draft.extras[key] ?? ''}
+                  onChange={e => setExtra(key, e.target.value)}
+                />
+              )}
+            </label>
+          )
+        })}
+
+      </section>
+
+      <p className={`text-center text-xs ${muted}`}>پیش‌نویس به‌صورت خودکار روی همین دستگاه ذخیره می‌شود.</p>
+      <button type="submit" disabled={busy} className={`${primary} w-full`}>{busy ? <><Spinner/>در حال ارسال…</> : 'ثبت و ارسال گزارش'}</button>
+    </form>
+  )
+}
