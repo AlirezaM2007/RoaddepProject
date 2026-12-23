@@ -18,6 +18,7 @@ export type ApiStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'sup
 export type ApiReport = {
   id: number; date: string; contract: string; supervisor: string; status: ApiStatus
   reason: string | null; reviewer: string | null; created: string; reviewed: string | null
+  workshop_status?: 'active' | 'inactive'; inactive_reason?: string | null
   activities: ApiActivity[]
 }
 
