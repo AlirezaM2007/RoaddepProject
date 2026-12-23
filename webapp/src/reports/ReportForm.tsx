@@ -587,6 +587,8 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
         </section>
       })}
       <button type="button" className={`${secondary} w-full`} onClick={addAct}><Icon name="plus" size={18}/>افزودن فعالیت</button>
+        </>
+      )}
 
       <h2 className={`px-1 text-sm font-bold ${muted}`}>
         سایر اطلاعات (اختیاری)
