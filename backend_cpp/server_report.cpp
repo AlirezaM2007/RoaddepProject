@@ -378,20 +378,21 @@ int main() {
         User* u = authenticate(rs, req, res);
         if (!u) return;
         if (!req.is_multipart_form_data()) return sendError(res, 400, "Multipart form data required");
-        auto payloadFile = req.get_file("payload");
+        auto payloadFile = req.form.get_file("payload");
         if (payloadFile.content.empty()) return sendError(res, 400, "Report payload is missing");
         json body = json::parse(payloadFile.content, nullptr, false);
         if (body.is_discarded() || !body.is_object()) return sendError(res, 400, "Bad report payload");
 
-        vector<pair<string, httplib::MultipartFormData>> uploads;
+        vector<pair<string, httplib::FormData>> uploads;
         size_t totalBytes = 0;
         const set<string> allowed = {".jpg", ".jpeg", ".png", ".webp", ".pdf", ".docx", ".xlsx", ".csv"};
-        for (const auto& item : req.files) {
-            if (item.first.rfind("file_", 0) != 0) continue;
-            const auto& file = item.second;
+        for (int index = 0; index < 20; index++) {
+            string key = "file_" + to_string(index);
+            if (!req.form.has_file(key)) continue;
+            httplib::FormData file = req.form.get_file(key);
             if (file.content.size() > 50ULL * 1024 * 1024) return sendError(res, 413, "Each attachment must be 50 MB or smaller");
             totalBytes += file.content.size();
-            if (uploads.size() >= 20 || totalBytes > 200ULL * 1024 * 1024) return sendError(res, 413, "Attachment limit exceeded");
+            if (totalBytes > 200ULL * 1024 * 1024) return sendError(res, 413, "Attachment limit exceeded");
             string name = file.filename;
             size_t slash = name.find_last_of("/\\");
             if (slash != string::npos) name = name.substr(slash + 1);
