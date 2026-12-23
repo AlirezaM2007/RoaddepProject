@@ -46,11 +46,23 @@ export default function ReportDetails({ report, badge, isAdmin, onChanged }: {
       <div><dt className="font-bold">ناظر</dt><dd>{report.supervisor}</dd></div>
       <div><dt className="font-bold">زمان ثبت</dt><dd dir="ltr" className="text-start">{report.created}</dd></div>
       {report.reviewer && <div className="col-span-2"><dt className="font-bold">بررسی‌کننده</dt><dd>{report.reviewer}</dd></div>}
+      <div className="col-span-2">
+        <dt className="font-bold">وضعیت کارگاه</dt>
+        <dd className={report.workshop_status === 'inactive' ? 'font-bold text-red-600 dark:text-red-400' : 'font-bold text-emerald-700 dark:text-emerald-400'}>
+          {report.workshop_status === 'inactive' ? 'غیرفعال' : 'فعال'}
+        </dd>
+      </div>
     </dl>
+    {report.workshop_status === 'inactive' && report.inactive_reason && (
+      <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm dark:border-red-900/60 dark:bg-red-950/20">
+        <p className="font-bold text-red-700 dark:text-red-300">دلیل غیرفعال بودن کارگاه</p>
+        <p className="mt-1 whitespace-pre-wrap text-red-800 dark:text-red-200">{report.inactive_reason}</p>
+      </div>
+    )}
     {report.status === 'rejected' && report.reason && <Alert tone="error">دلیل اصلاح: {report.reason}</Alert>}
 
     <div className="space-y-2">
-      {report.activities.length === 0 && <p className="rounded-xl bg-[#f3f6fb] p-3 text-sm dark:bg-[#192e49]">این گزارش فعالیتی ندارد (بدون اجرا).</p>}
+      {report.activities.length === 0 && <p className="rounded-xl bg-[#f3f6fb] p-3 text-sm dark:bg-[#192e49]">{report.workshop_status === 'inactive' ? 'کارگاه غیرفعال بوده و فعالیت اجرایی ثبت نشده است.' : 'این گزارش فعالیتی ندارد (بدون اجرا).'}</p>}
       {report.activities.map((a, i) => <div key={i} className="rounded-xl bg-[#f3f6fb] p-3 text-sm dark:bg-[#192e49]">
         <p className="font-bold">
           {nf.format(i + 1)}) {a.type}
