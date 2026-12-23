@@ -1880,8 +1880,8 @@ SubmitResult ReportSystem::SubmitFromJson(const json& body){
         return r;
     }
     FieldMap head;
-    const char* headKeys[11] = {"date", "contract", "progress", "hours", "weather", "temp", "machines", "workers", "materials", "safety", "events"};
-    for(int i=0;i<11;i++){
+    const char* headKeys[13] = {"date", "contract", "progress", "hours", "weather", "temp", "machines", "workers", "materials", "safety", "events", "workshop_status", "inactive_reason"};
+    for(int i=0;i<13;i++){
         if(body.contains(headKeys[i]) && !body[headKeys[i]].is_null()){
             head[headKeys[i]] = jsonText(body[headKeys[i]]);
         }
