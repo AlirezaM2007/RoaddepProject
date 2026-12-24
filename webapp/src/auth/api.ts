@@ -111,8 +111,8 @@ export async function download(path: string): Promise<{ blob: Blob; filename: st
     if (response.status === 401) onUnauthorized(message)
     throw new ApiError(response.status, message, json)
   }
-  const match = (response.headers.get('Content-Disposition') ?? '').match(/filename="?([^";]+)"?/)
-  return { blob: await response.blob(), filename: match ? match[1]! : 'reports.xlsx' }
+  const match = (response.headers.get('X-File-Name') ?? '').trim() || (response.headers.get('Content-Disposition') ?? '').match(/filename="?([^";]+)"?/)?.[1]
+  return { blob: await response.blob(), filename: match || 'download' }
 }
 
 export const authApi = {

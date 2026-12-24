@@ -157,7 +157,7 @@ json reportJson(const Report& r) {
     return {{"id", r.getReportId()}, {"date", r.getDate()}, {"contract", r.getContract()}, {"supervisor", r.getSupervisor()},
             {"status", lowerText(r.getStatus())}, {"reason", textOrNull(r.getRejectReason())}, {"reviewer", textOrNull(r.getReviewer())},
             {"workshop_status", workshopStatus.empty() ? "active" : workshopStatus}, {"inactive_reason", textOrNull(inactiveReason)},
-            {"created", r.getCreatedAt()}, {"reviewed", textOrNull(r.getReviewedAt())}, {"activities", acts}};
+            {"created", r.getCreatedAt()}, {"reviewed", textOrNull(r.getReviewedAt())}, {"activities", acts}, {"attachments", r.getHead().value("attachments", json::array())}};
 }
 
 // SignUp() explains itself in long sentences; the API answers with the short bank-style messages
@@ -371,6 +371,103 @@ int main() {
         rs.setLoggedIn(nullptr);
         int code = r.ok ? 200 : (r.duplicate ? 409 : (r.forbidden ? 403 : 400));
         sendJson(res, code, {{"ok", r.ok}, {"sid", r.ok ? json(r.sid) : json(nullptr)}, {"errors", r.errors}, {"warnings", r.warnings}});
+    });
+
+    server.Post("/api/report/with-attachments", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(appMutex);
+        User* u = authenticate(rs, req, res);
+        if (!u) return;
+        if (!req.is_multipart_form_data()) return sendError(res, 400, "Multipart form data required");
+        auto payloadFile = req.form.get_file("payload");
+        if (payloadFile.content.empty()) return sendError(res, 400, "Report payload is missing");
+        json body = json::parse(payloadFile.content, nullptr, false);
+        if (body.is_discarded() || !body.is_object()) return sendError(res, 400, "Bad report payload");
+
+        vector<pair<string, httplib::FormData>> uploads;
+        size_t totalBytes = 0;
+        const set<string> allowed = {".jpg", ".jpeg", ".png", ".webp", ".pdf", ".docx", ".xlsx", ".csv"};
+        for (int index = 0; index < 20; index++) {
+            string key = "file_" + to_string(index);
+            if (!req.form.has_file(key)) continue;
+            httplib::FormData file = req.form.get_file(key);
+            if (file.content.size() > 50ULL * 1024 * 1024) return sendError(res, 413, "Each attachment must be 50 MB or smaller");
+            totalBytes += file.content.size();
+            if (totalBytes > 200ULL * 1024 * 1024) return sendError(res, 413, "Attachment limit exceeded");
+            string name = file.filename;
+            size_t slash = name.find_last_of("/\\");
+            if (slash != string::npos) name = name.substr(slash + 1);
+            size_t dot = name.find_last_of('.');
+            string ext = dot == string::npos ? "" : lowerText(name.substr(dot));
+            if (name.empty() || !allowed.count(ext)) return sendError(res, 415, "Unsupported attachment type");
+            uploads.push_back({name, file});
+        }
+
+        rs.setLoggedIn(u);
+        SubmitResult result = rs.SubmitFromJson(body);
+        rs.setLoggedIn(nullptr);
+        if (!result.ok) {
+            int code = result.duplicate ? 409 : (result.forbidden ? 403 : 400);
+            return sendJson(res, code, {{"ok", false}, {"sid", nullptr}, {"errors", result.errors}, {"warnings", result.warnings}});
+        }
+
+        json metadata = json::array();
+        filesystem::path folder = filesystem::path("uploads") / "report_attachments" / to_string(result.sid);
+        error_code ec;
+        filesystem::create_directories(folder, ec);
+        if (ec) return sendError(res, 500, "Could not create attachment folder");
+        for (const auto& item : uploads) {
+            const string& originalName = item.first;
+            const auto& file = item.second;
+            size_t dot = originalName.find_last_of('.');
+            string ext = dot == string::npos ? "" : lowerText(originalName.substr(dot));
+            string id = generateToken();
+            string stored = id + ext;
+            ofstream output(folder / stored, ios::binary);
+            if (!output.is_open()) return sendError(res, 500, "Could not save attachment");
+            output.write(file.content.data(), static_cast<streamsize>(file.content.size()));
+            output.close();
+            if (!output) return sendError(res, 500, "Could not save attachment");
+            string mime = file.content_type.empty() ? "application/octet-stream" : file.content_type;
+            metadata.push_back({{"id", id}, {"name", originalName}, {"mime", mime},
+                                {"size", file.content.size()}, {"uploaded_at", nowString()},
+                                {"uploader", u->getFullName()}});
+        }
+        Report* saved = rs.findReport(result.sid);
+        if (saved != nullptr) {
+            saved->setAttachments(metadata);
+            rs.saveReports();
+        }
+        sendJson(res, 200, {{"ok", true}, {"sid", result.sid}, {"errors", result.errors}, {"warnings", result.warnings}});
+    });
+
+    server.Get("/api/report/attachment", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(appMutex);
+        User* u = authenticate(rs, req, res);
+        if (!u) return;
+        if (!req.has_param("id") || !req.has_param("file")) return sendError(res, 400, "Missing attachment id");
+        int reportId = 0;
+        try { reportId = stoi(req.get_param_value("id")); } catch (...) { return sendError(res, 400, "Invalid report id"); }
+        string fileId = req.get_param_value("file");
+        if (fileId.empty() || fileId.find_first_not_of("0123456789abcdefABCDEF") != string::npos) return sendError(res, 400, "Invalid attachment id");
+        Report* report = rs.findReport(reportId);
+        if (report == nullptr || (report->getSender() != u->getUsername() && !rs.isUnderAdmin(*report, u))) return sendError(res, 404, "Attachment not found");
+        const json& attachments = report->getHead().value("attachments", json::array());
+        for (const auto& attachment : attachments) {
+            if (jsonString(attachment, "id") != fileId) continue;
+            string name = jsonString(attachment, "name");
+            size_t dot = name.find_last_of('.');
+            string ext = dot == string::npos ? "" : lowerText(name.substr(dot));
+            string stored = fileId + ext;
+            string content;
+            if (!readFile((filesystem::path("uploads") / "report_attachments" / to_string(reportId) / stored).string(), content))
+                return sendError(res, 404, "Attachment not found");
+            string mime = jsonString(attachment, "mime");
+            res.set_header("Content-Disposition", "attachment; filename=\"attachment\"");
+            res.set_header("X-File-Name", name);
+            res.set_content(content, mime.empty() ? "application/octet-stream" : mime);
+            return;
+        }
+        sendError(res, 404, "Attachment not found");
     });
 
     server.Get("/api/reports", [&](const httplib::Request& req, httplib::Response& res) {
