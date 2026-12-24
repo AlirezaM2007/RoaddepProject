@@ -327,7 +327,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
           </div>
           {menu && <div id="mobile-menu" className="w-full rounded-xl bg-[#142b4b] py-2 text-white lg:hidden"><NavButtons items={items} view={view} navigate={navigate}/></div>}
         </header>
-        <main className="dashboard-main mx-auto max-w-[1550px] space-y-5 px-4 py-5 sm:px-7 sm:py-7 xl:px-8">
+        <main key={view} className="dashboard-main page-enter mx-auto max-w-[1550px] space-y-5 px-4 py-5 sm:px-7 sm:py-7 xl:px-8">
           {notice && <p role="status" className="rounded-xl border border-[#badfce] bg-[#e5f7ef] px-4 py-2 text-sm font-bold text-[#11604e]">{notice}</p>}
           {exportError && <p role="alert" className="rounded-xl border border-[#f2c4c0] bg-[#fdeceb] px-4 py-2 text-sm font-bold text-[#8f1f19]">{exportError}</p>}
           {view === 'new' ? <ReportForm onSaved={load} goReports={() => navigate('reports')}/> : view === 'users' ? <UsersPage/> : view === 'contracts' ? <ContractsPage/> : <>
