@@ -37,3 +37,60 @@
     }
   }
 }
+
+/* Refined Roaddep surfaces */
+.auth-screen {
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 78% 14%, rgba(76,129,232,.10), transparent 34%), radial-gradient(ellipse at 18% 88%, rgba(34,89,196,.07), transparent 30%), #f3f6fb;
+}
+.auth-aside::before, .auth-aside::after {
+  content: ""; position: absolute; pointer-events: none;
+  border: 1px solid rgba(190,215,255,.13); border-radius: 999px;
+}
+.auth-aside::before {
+  width: 520px; height: 520px; inset: auto auto -245px -190px;
+  box-shadow: 0 0 0 34px rgba(190,215,255,.035), 0 0 0 76px rgba(190,215,255,.025);
+}
+.auth-aside::after {
+  width: 300px; height: 300px; inset: -170px -120px auto auto;
+  box-shadow: 0 0 0 28px rgba(190,215,255,.035), 0 0 0 60px rgba(190,215,255,.025);
+}
+.auth-aside > * { position: relative; z-index: 1; }
+.auth-main::before {
+  content: ""; position: absolute; width: min(76vw,560px); aspect-ratio: 1;
+  border-radius: 50%; background: radial-gradient(circle,rgba(83,133,221,.09),transparent 68%);
+  pointer-events: none;
+}
+.auth-card {
+  border-color: rgba(255,255,255,.9); border-radius: 26px;
+  background: rgba(255,255,255,.91);
+  box-shadow: 0 24px 70px rgba(24,52,91,.10), 0 3px 12px rgba(24,52,91,.035);
+  backdrop-filter: blur(18px);
+  animation: roaddep-card-in .5s cubic-bezier(.2,.75,.25,1) both;
+}
+.auth-card input {
+  min-height: 48px; border-radius: 13px; border-color: #dce5f1;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.auth-card input:focus {
+  background: #fff; border-color: #5684d7; box-shadow: 0 0 0 4px rgba(34,89,196,.10);
+}
+.auth-submit { min-height: 49px; border-radius: 13px; }
+.dashboard-shell { background-image: radial-gradient(ellipse at 78% 0%, rgba(80,130,220,.055), transparent 34%); }
+.dashboard-header { -webkit-backdrop-filter: blur(16px); }
+.dashboard-main { min-height: calc(100vh - 70px); }
+.dashboard-main > section:first-child { box-shadow: 0 12px 34px rgba(20,43,75,.10); }
+.dashboard-main article { transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease; }
+.dashboard-main article:hover {
+  border-color: #d2def0; box-shadow: 0 8px 24px rgba(20,43,75,.07); transform: translateY(-2px);
+}
+@keyframes roaddep-card-in {
+  from { opacity: 0; transform: translateY(12px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-card { animation: none; }
+  .dashboard-main article { transition: none; }
+}
+@media (max-width: 1023px) { .auth-screen { background-attachment: fixed; } }
