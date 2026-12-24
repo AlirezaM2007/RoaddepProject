@@ -68,14 +68,14 @@ export default function LoginPage({ notice }: { notice?: string }) {
   )
 
   return (
-    <div dir="rtl" lang="fa" className="grid min-h-screen bg-canvas text-ink lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-      <aside className="relative hidden overflow-hidden bg-linear-to-bl from-[#1e3f75] via-[#17376a] to-[#0f2547] p-12 text-white lg:flex lg:flex-col lg:justify-between">
+    <div dir="rtl" lang="fa" className="auth-screen grid min-h-screen bg-canvas text-ink lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+      <aside className="auth-aside relative hidden overflow-hidden bg-linear-to-bl from-[#1e3f75] via-[#17376a] to-[#0f2547] p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="flex items-center gap-3">
           <img src={mark} alt="" className="size-12 rounded-xl border border-[#6384aa] object-cover"/>
           <div><p className="text-lg font-extrabold">سامانه نظارت</p><p className="text-sm text-[#c5d4eb]">مدیریت گزارش‌های روزانه</p></div>
         </div>
         <div className="max-w-md">
-          <h2 className="text-[34px] leading-tight font-extrabold">گزارش روزانه پروژه‌ها،<br/>ساده و دقیق</h2>
+          <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-[#dceaff]"><Icon name="shield" size={15}/>محیط امن مدیریت نظارت</span><h2 className="text-[38px] leading-[1.35] font-extrabold tracking-tight">گزارش روزانه پروژه‌ها،<br/>ساده، دقیق و یکپارچه</h2>
           <p className="mt-4 leading-relaxed text-[#d7e4f8]">ناظر مقیم گزارش را ثبت می‌کند، ناظر عالی بررسی و تأیید می‌کند و ادمین اصلی کاربران و قراردادها را مدیریت می‌کند.</p>
           <ul className="mt-8 space-y-3 text-sm font-semibold text-[#e2edff]">
             {['ثبت گزارش با کنترل خودکار داده‌ها', 'تأیید یا بازگشت برای اصلاح توسط ناظر عالی', 'دسترسی جداگانه برای ناظر مقیم، ناظر عالی و ادمین اصلی'].map(item =>
@@ -85,17 +85,17 @@ export default function LoginPage({ notice }: { notice?: string }) {
         <p className="text-sm text-[#9db4d6]">برای ورود از نام کاربری و رمز عبور خود استفاده کنید.</p>
       </aside>
 
-      <main className="flex items-center justify-center px-4 py-10 sm:px-8">
-        <div className="w-full max-w-[440px]">
+      <main className="auth-main relative flex items-center justify-center px-4 py-10 sm:px-8">
+        <div className="relative z-10 w-full max-w-[460px]">
           <div className="mb-6 flex items-center gap-3 lg:hidden">
             <img src={mark} alt="" className="size-12 rounded-xl border border-line object-cover"/>
             <div><p className="text-lg font-extrabold">سامانه گزارش روزانه نظارت</p><p className="text-sm text-muted">ورود به حساب کاربری</p></div>
           </div>
-          <section className={`${panel} p-5 sm:p-7`}>
-            <h1 className="text-2xl font-extrabold">{mode === 'login' ? 'ورود به سامانه' : 'ساخت حساب جدید'}</h1>
+          <section className={`auth-card ${panel} p-5 sm:p-8`}>
+            <div className="mb-5 flex items-center gap-3"><span className="grid size-12 place-items-center rounded-2xl bg-[#eaf1ff] text-brand"><Icon name="shield" size={25}/></span><div><p className="text-xs font-bold text-brand">ROADDEP · سامانه نظارت</p><h1 className="mt-1 text-[26px] font-extrabold tracking-tight">{mode === 'login' ? 'خوش آمدید' : 'ساخت حساب کاربری'}</h1></div></div>
             <p className="mt-1 text-sm text-muted">{mode === 'login' ? 'نام کاربری و رمز عبور خود را وارد کنید.' : 'حساب تازه با نقش «ناظر مقیم» ساخته می‌شود؛ ثبت گزارش بعد از تعیین ناظر عالی و قرارداد توسط ادمین اصلی فعال می‌شود.'}</p>
 
-            <div role="tablist" aria-label="ورود یا ثبت‌نام" className="mt-5 flex gap-1 rounded-xl bg-[#eaf0f8] p-1">{tab('login', 'ورود')}{tab('signup', 'ثبت‌نام')}</div>
+            <div role="tablist" aria-label="ورود یا ثبت‌نام" className="mt-5 flex gap-1 rounded-xl bg-[#edf2fa] p-1.5">{tab('login', 'ورود')}{tab('signup', 'ثبت‌نام')}</div>
 
             <form id="auth-form" role="tabpanel" aria-labelledby={`tab-${mode}`} onSubmit={submit} noValidate className="mt-5 grid gap-4">
               {notice && !error && !info && <Alert tone="warning">{notice}</Alert>}
@@ -131,7 +131,7 @@ export default function LoginPage({ notice }: { notice?: string }) {
                   <input dir="ltr" className={`${inputStyle} pl-10 text-left`} type={show ? 'text' : 'password'} value={confirm} autoComplete="new-password" onChange={e => setConfirm(e.target.value)}/></span>
               </label>}
 
-              <button type="submit" disabled={busy} className={`${primary} mt-1 w-full`}>{busy ? <><Spinner/>لطفاً صبر کنید…</> : mode === 'login' ? 'ورود' : 'ساخت حساب و ورود'}</button>
+              <button type="submit" disabled={busy} className={`${primary} auth-submit mt-1 w-full shadow-[0_8px_20px_#2259c433]`}>{busy ? <><Spinner/>لطفاً صبر کنید…</> : mode === 'login' ? 'ورود' : 'ساخت حساب و ورود'}</button>
             </form>
           </section>
           <p className="mt-4 text-center text-sm text-muted">{mode === 'login' ? 'حساب ندارید؟' : 'قبلاً ثبت‌نام کرده‌اید؟'} <button type="button" className="font-bold text-brand hover:underline" onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}>{mode === 'login' ? 'ثبت‌نام کنید' : 'وارد شوید'}</button></p>
