@@ -7,6 +7,44 @@ import { reportsApi } from './api'
 import type { Meta, ReportPayload, SubmitResult } from './api'
 import { inputStyle, muted, panel, primary, secondary } from './styles'
 
+type PendingReport = { id: string; payload: ReportPayload; files: Blob[]; names: string[] }
+const ATTACHMENT_LIMIT = 200 * 1024 * 1024
+const FILE_LIMIT = 50 * 1024 * 1024
+const ALLOWED_FILES = ['.jpg', '.jpeg', '.png', '.webp', '.pdf', '.docx', '.xlsx', '.csv']
+function openAttachmentQueue(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('roaddep-attachments', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('queue', { keyPath: 'id' })
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+async function savePendingReport(item: PendingReport): Promise<void> {
+  const db = await openAttachmentQueue()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('queue', 'readwrite'); tx.objectStore('queue').put(item)
+    tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error)
+  })
+  db.close()
+}
+async function readPendingReports(): Promise<PendingReport[]> {
+  const db = await openAttachmentQueue()
+  const items = await new Promise<PendingReport[]>((resolve, reject) => {
+    const tx = db.transaction('queue', 'readonly'); const req = tx.objectStore('queue').getAll()
+    req.onsuccess = () => resolve(req.result as PendingReport[]); req.onerror = () => reject(req.error)
+  })
+  db.close(); return items
+}
+async function deletePendingReport(id: string): Promise<void> {
+  const db = await openAttachmentQueue()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('queue', 'readwrite'); tx.objectStore('queue').delete(id)
+    tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error)
+  })
+  db.close()
+}
+
+
 // ---------- the form data ----------
 type Act = { type: string; axis: string; county: string; km_start: string; km_end: string; side: string; line: string; length: string; width: string; area: string; tons: string; notes: string }
 type Draft = { date: string; contract: string; progress: string; extras: Record<string, string>; acts: Act[] }
@@ -274,6 +312,8 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
   const [queued, setQueued] = useState(() => readJson<ReportPayload[]>(queueKey, []).length)
   const [customMaterialName, setCustomMaterialName] = useState('')
   const [customMaterialQuantity, setCustomMaterialQuantity] = useState('')
+  const [attachments, setAttachments] = useState<File[]>([])
+  const [attachmentError, setAttachmentError] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -287,6 +327,44 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
   }, [draftKey])
 
   useEffect(() => { if (draft) writeJson(draftKey, draft) }, [draft, draftKey])
+
+  // Send both older JSON-only queued reports and new reports with attachments.
+  useEffect(() => {
+    let running = false
+    async function flush() {
+      if (running) return
+      running = true
+      try {
+        const legacy = readJson<ReportPayload[]>(queueKey, [])
+        const legacyLeft: ReportPayload[] = []
+        let sent = 0
+        for (const payload of legacy) {
+          try { await reportsApi.submit(payload); sent++ }
+          catch (e) {
+            if (!(e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401)) legacyLeft.push(payload)
+          }
+        }
+        writeJson(queueKey, legacyLeft)
+        const items = await readPendingReports()
+        for (const item of items) {
+          try {
+            const files = item.files.map((blob, index) => new File([blob], item.names[index] ?? 'attachment', { type: blob.type }))
+            await reportsApi.submitWithFiles(item.payload, files)
+            await deletePendingReport(item.id); sent++
+          } catch (e) {
+            if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401) await deletePendingReport(item.id)
+            else break
+          }
+        }
+        setQueued(legacyLeft.length + (await readPendingReports()).length)
+        if (sent) onSaved()
+      } catch { /* IndexedDB may be unavailable */ }
+      finally { running = false }
+    }
+    void flush()
+    window.addEventListener('online', flush)
+    return () => window.removeEventListener('online', flush)
+  }, [queueKey, onSaved])
 
   // reports that were written without internet are sent when the connection is back
   useEffect(() => {
@@ -377,17 +455,23 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
         : draft.acts,
     })
     try {
-      const response: SubmitResult = await reportsApi.submit(payload)
+      const response: SubmitResult = await reportsApi.submitWithFiles(payload, attachments)
+      setAttachments([])
       setDraft(newDraft(meta))
       setResult({ sid: response.sid ?? undefined, errors: [], warnings: response.warnings ?? [] })
       onSaved()
       window.scrollTo(0, 0)
     } catch (err) {
       if (err instanceof ApiError && err.status === 0) {
-        const queue = [...readJson<ReportPayload[]>(queueKey, []), payload]
-        writeJson(queueKey, queue); setQueued(queue.length)
-        setDraft(newDraft(meta))
-        setResult({ errors: [], warnings: [], queued: true })
+        try {
+          await savePendingReport({ id: String(Date.now()) + '-' + Math.random().toString(16).slice(2), payload, files: attachments.map(file => file.slice()), names: attachments.map(file => file.name) })
+          setQueued((await readPendingReports()).length)
+          setAttachments([])
+          setDraft(newDraft(meta))
+          setResult({ errors: [], warnings: [], queued: true })
+        } catch {
+          setResult({ errors: ['ذخیره آفلاین پیوست‌ها ممکن نشد؛ فضای ذخیره‌سازی مرورگر را بررسی کنید.'], warnings: [] })
+        }
         window.scrollTo(0, 0)
       } else if (err instanceof ApiError) {
         const body = (err.body ?? {}) as Partial<SubmitResult>
@@ -1041,6 +1125,34 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
           )
         })}
 
+      </section>
+
+      <section className={`${panel} grid gap-3 p-4 sm:p-5`}>
+        <div>
+          <h2 className="text-base font-extrabold">پیوست‌های گزارش</h2>
+          <p className={`${muted} mt-1 text-xs`}>حداکثر ۲۰ فایل؛ هر فایل تا ۵۰ مگابایت و مجموع فایل‌ها تا ۲۰۰ مگابایت. فرمت‌های مجاز: JPG، PNG، WEBP، PDF، DOCX، XLSX و CSV.</p>
+        </div>
+        <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.xlsx,.csv" className={inputStyle} onChange={e => {
+          const picked = Array.from(e.target.files ?? [])
+          const next = [...attachments, ...picked]
+          const total = next.reduce((sum, file) => sum + file.size, 0)
+          const invalid = next.find(file => {
+            const dot = file.name.lastIndexOf('.')
+            return dot < 0 || !ALLOWED_FILES.includes(file.name.slice(dot).toLowerCase()) || file.size > FILE_LIMIT
+          })
+          if (next.length > 20) setAttachmentError('حداکثر ۲۰ فایل می‌توانید انتخاب کنید.')
+          else if (invalid) setAttachmentError('فرمت یا حجم فایل «' + invalid.name + '» مجاز نیست.')
+          else if (total > ATTACHMENT_LIMIT) setAttachmentError('حجم مجموع پیوست‌ها نباید بیشتر از ۲۰۰ مگابایت باشد.')
+          else { setAttachments(next); setAttachmentError('') }
+          e.currentTarget.value = ''
+        }}/>
+        {attachmentError && <Alert tone="error">{attachmentError}</Alert>}
+        {attachments.length > 0 && <ul className="grid gap-2 text-sm">
+          {attachments.map((file, index) => <li key={index} className="flex items-center justify-between gap-3 rounded-xl bg-[#f3f6fb] p-3 dark:bg-[#192e49]">
+            <span className="min-w-0 break-all">{file.name} <span className={muted}>({(file.size / 1024 / 1024).toFixed(2)} MB)</span></span>
+            <button type="button" className={secondary} onClick={() => setAttachments(items => items.filter((_, i) => i !== index))}>حذف</button>
+          </li>)}
+        </ul>}
       </section>
 
       <p className={`text-center text-xs ${muted}`}>پیش‌نویس به‌صورت خودکار روی همین دستگاه ذخیره می‌شود.</p>
