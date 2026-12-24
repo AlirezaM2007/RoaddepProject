@@ -306,8 +306,8 @@ export default function App({ account }: { account?: ReactNode } = {}) {
     { label: 'نیازمند اصلاح', value: counts.rejected, icon: 'edit', tone: 'bg-[#fdeceb] text-[#8f1f19]', detail: 'برگشت‌خورده برای اصلاح' },
   ]
   return (
-    <div dir="rtl" lang="fa" data-theme={dark ? 'dark' : 'light'} className="min-h-screen bg-canvas text-ink dark:bg-[#0d192b] dark:text-[#eaf1ff]">
-      <div className="fixed inset-y-0 right-0 z-20 hidden w-[244px] flex-col border-l border-[#233e64] bg-[#142b4b] text-white lg:flex xl:w-[256px]">
+    <div dir="rtl" lang="fa" data-theme={dark ? 'dark' : 'light'} className="dashboard-shell min-h-screen bg-canvas text-ink dark:bg-[#0d192b] dark:text-[#eaf1ff]">
+      <div className="dashboard-sidebar fixed inset-y-0 right-0 z-20 hidden w-[244px] flex-col border-l border-[#233e64] bg-[#142b4b] text-white shadow-[8px_0_32px_#10254212] lg:flex xl:w-[256px]">
         <div className="flex items-center gap-3 border-b border-[#2d476b] px-5 py-5">
           <BrandMark/><div><p className="text-[17px] font-extrabold">سامانه نظارت</p><p className="text-sm text-[#c5d4eb]">مدیریت گزارش‌های روزانه</p></div>
         </div>
@@ -315,7 +315,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
         <NavButtons items={items} view={view} navigate={navigate}/>
       </div>
       <div className="lg:mr-[244px] xl:mr-[256px]">
-        <header className="relative z-10 flex min-h-[70px] flex-wrap items-center justify-between gap-x-2 border-b border-line bg-white px-4 sm:px-7 dark:border-[#294058] dark:bg-[#14253d]">
+        <header className="dashboard-header sticky top-0 relative z-10 flex min-h-[70px] flex-wrap items-center justify-between gap-x-2 border-b border-line bg-white/95 px-4 shadow-[0_4px_20px_#142b4b08] backdrop-blur-xl sm:px-7 dark:border-[#294058] dark:bg-[#14253d]/95">
           <div className="flex items-center gap-2 sm:gap-3">
             <button type="button" className={`${secondary} size-11 p-0 lg:hidden`} aria-label="منوی اصلی" aria-expanded={menu} aria-controls="mobile-menu" onClick={() => setMenu(!menu)}><Icon name={menu ? 'close' : 'menu'}/></button>
             <span className="hidden text-sm text-muted sm:inline dark:text-[#bac9df]">سامانه نظارت</span><span className="hidden text-[#798ca7] sm:inline"><Icon name="left" size={15}/></span><span className="text-sm font-bold">{viewTitle}</span>
@@ -327,7 +327,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
           </div>
           {menu && <div id="mobile-menu" className="w-full rounded-xl bg-[#142b4b] py-2 text-white lg:hidden"><NavButtons items={items} view={view} navigate={navigate}/></div>}
         </header>
-        <main className="mx-auto max-w-[1550px] space-y-5 px-4 py-5 sm:px-7 sm:py-6 xl:px-8">
+        <main className="dashboard-main mx-auto max-w-[1550px] space-y-5 px-4 py-5 sm:px-7 sm:py-7 xl:px-8">
           {notice && <p role="status" className="rounded-xl border border-[#badfce] bg-[#e5f7ef] px-4 py-2 text-sm font-bold text-[#11604e]">{notice}</p>}
           {exportError && <p role="alert" className="rounded-xl border border-[#f2c4c0] bg-[#fdeceb] px-4 py-2 text-sm font-bold text-[#8f1f19]">{exportError}</p>}
           {view === 'new' ? <ReportForm onSaved={load} goReports={() => navigate('reports')}/> : view === 'users' ? <UsersPage/> : view === 'contracts' ? <ContractsPage/> : <>
