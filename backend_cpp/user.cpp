@@ -472,6 +472,7 @@ class Report{
         string getCreatedAt() const {return createdAt;}
         const vector<Activity>& getActivities() const {return activities;}
         const json& getHead() const {return head;}
+        void setAttachments(const json& value){ head["attachments"] = value.is_array() ? value : json::array(); }
         void setStatus(string s){status = s;}
 };
 class ReportStorage{
