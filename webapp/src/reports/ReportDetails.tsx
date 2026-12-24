@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { ApiError } from '../auth/api'
+import { ApiError, download } from '../auth/api'
 import { Alert, Spinner } from '../auth/ui'
 import { reportsApi } from './api'
 import type { ApiReport } from './api'
@@ -18,6 +18,7 @@ export default function ReportDetails({ report, badge, isAdmin, onChanged }: {
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [downloading, setDownloading] = useState<string | null>(null)
 
   async function run(action: () => Promise<{ ok?: boolean; message?: string }>, done: string) {
     setBusy(true); setError('')
@@ -81,6 +82,30 @@ export default function ReportDetails({ report, badge, isAdmin, onChanged }: {
         {a.notes && <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{a.notes}</p>}
       </div>)}
     </div>
+
+    {report.attachments?.length ? <section className="space-y-2">
+      <h4 className="font-bold">پیوست‌های گزارش</h4>
+      {report.attachments.map(file => <div key={file.id} className="rounded-xl bg-[#f3f6fb] p-3 text-sm dark:bg-[#192e49]">
+        <p className="break-all font-bold">{file.name}</p>
+        <dl className={`mt-2 grid grid-cols-2 gap-2 text-xs ${muted}`}>
+          <div><dt>نوع فایل</dt><dd>{file.mime || 'نامشخص'}</dd></div>
+          <div><dt>حجم</dt><dd>{nf.format(Math.round(file.size / 1024))} کیلوبایت</dd></div>
+          <div><dt>زمان بارگذاری</dt><dd dir="ltr" className="text-start">{file.uploaded_at}</dd></div>
+          <div><dt>ارسال‌کننده</dt><dd>{file.uploader}</dd></div>
+        </dl>
+        <button type="button" disabled={downloading === file.id} className={`${secondary} mt-3`} onClick={async () => {
+          setDownloading(file.id); setError('')
+          try {
+            const result = await download('/api/report/attachment?id=' + report.id + '&file=' + encodeURIComponent(file.id))
+            const url = URL.createObjectURL(result.blob)
+            const link = document.createElement('a')
+            link.href = url; link.download = result.filename; link.click()
+            URL.revokeObjectURL(url)
+          } catch (e) { setError(e instanceof ApiError ? e.message : 'دانلود پیوست انجام نشد.') }
+          finally { setDownloading(null) }
+        }}>{downloading === file.id ? <Spinner/> : 'دانلود فایل'}</button>
+      </div>)}
+    </section> : null}
 
     {error && <Alert tone="error">{error}</Alert>}
     {rejecting && <label className="grid gap-1.5 text-sm font-semibold">دلیل اصلاح
