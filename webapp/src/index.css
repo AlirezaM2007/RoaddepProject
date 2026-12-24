@@ -364,3 +364,5 @@ body {
   .page-enter, .page-enter > *, .auth-aside::before, .auth-aside::after { animation: none !important; }
   .dashboard-main article, .dashboard-sidebar nav a { transition: none !important; }
 }
+
+@media (min-width: 1024px) { .dashboard-shell > .dashboard-sidebar + div { margin-right: 264px !important; } }
