@@ -314,6 +314,7 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
   const [customMaterialQuantity, setCustomMaterialQuantity] = useState('')
   const [attachments, setAttachments] = useState<File[]>([])
   const [attachmentError, setAttachmentError] = useState('')
+  const [draggingFiles, setDraggingFiles] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -407,6 +408,31 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
   })
   const setAct = (index: number, key: keyof Act, value: string) => setDraft(d => d && { ...d, acts: d.acts.map((a, i) => i === index ? { ...a, [key]: value } : a) })
   const setExtra = (key: string, value: string) => setDraft(d => d && { ...d, extras: { ...d.extras, [key]: value } })
+
+  const addAttachmentFiles = (picked: File[]) => {
+    if (!picked.length) return
+    const next = [...attachments, ...picked]
+    const total = next.reduce((sum, file) => sum + file.size, 0)
+    const invalid = next.find(file => {
+      const dot = file.name.lastIndexOf('.')
+      return dot < 0 || !ALLOWED_FILES.includes(file.name.slice(dot).toLowerCase()) || file.size > FILE_LIMIT
+    })
+    if (next.length > 20) setAttachmentError('حداکثر ۲۰ فایل می‌توانید انتخاب کنید.')
+    else if (invalid) setAttachmentError('فرمت یا حجم فایل «' + invalid.name + '» مجاز نیست.')
+    else if (total > ATTACHMENT_LIMIT) setAttachmentError('حجم مجموع پیوست‌ها نباید بیشتر از ۲۰۰ مگابایت باشد.')
+    else { setAttachments(next); setAttachmentError('') }
+  }
+
+  const completion = [
+    Boolean(draft.date && draft.contract),
+    Boolean(draft.extras.workshop_status),
+    draft.extras.workshop_status === 'inactive' || draft.acts.some(a => Boolean(a.type)),
+    Boolean(machineOptions.some(name => Number(draft.extras[`machine_count_${name}`] ?? 0) > 0) || draft.extras.workers),
+    Boolean((() => { const m = readMaterials(draft.extras.materials); return materialDefinitions.some(item => materialNumber(m[item.key]) > 0) || m.custom.length > 0 })()),
+    Boolean(draft.extras.weather || draft.extras.safety || draft.extras.events || attachments.length),
+  ]
+  const completedSections = completion.filter(Boolean).length
+  const completionPercent = Math.round(completedSections / completion.length * 100)
   // ساعت شروع و پایان
   const startTime = draft.extras.start_time ?? ''
   const endTime = draft.extras.end_time ?? ''
@@ -486,16 +512,32 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
     <select className={inputStyle} value={value} onChange={e => onChange(e.target.value)}><option value="">{placeholder}</option>{options.map(o => <option key={o} value={o}>{o}</option>)}</select>
 
   return (
-    <form onSubmit={send} noValidate className="mx-auto max-w-[860px] space-y-5">
+    <form onSubmit={send} noValidate className="report-form mx-auto max-w-[1180px] space-y-6">
       <datalist id="khorasan-counties">
         {counties.map(county => (
           <option key={county} value={county} />
         ))}
       </datalist>
-      <div>
-        <h1 className="text-2xl font-extrabold">ثبت گزارش روزانه</h1>
-        <p className={`mt-1 text-sm ${muted}`}>اطلاعات گزارش روز را وارد کنید. بعد از ارسال، گزارش برای تأیید ادمین می‌رود.</p>
-      </div>
+      <header className="report-form-header rounded-2xl border border-[#dce6f4] bg-white p-5 shadow-[0_8px_28px_rgba(20,43,75,.05)] sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="mb-2 text-xs font-bold tracking-wide text-brand">سامانه نظارت و مدیریت پروژه‌های عمرانی</p>
+            <h1 className="text-2xl font-extrabold sm:text-[28px]">ثبت گزارش روزانه</h1>
+            <p className={`mt-2 max-w-2xl text-sm leading-7 ${muted}`}>اطلاعات عملکرد روزانه کارگاه را ثبت کنید. پیش‌نویس شما به‌صورت خودکار ذخیره می‌شود.</p>
+          </div>
+          <div className="min-w-[150px] rounded-xl border border-[#e4ebf5] bg-[#f7f9fd] px-4 py-3 text-left">
+            <strong className="block text-2xl font-extrabold tabular-nums text-brand">{nf.format(completionPercent)}٪</strong>
+            <span className={`mt-1 block text-xs ${muted}`}>میزان تکمیل فرم</span>
+          </div>
+        </div>
+        <div className="mt-5 h-2 overflow-hidden rounded-full bg-[#e9eef6]" role="progressbar" aria-label="میزان تکمیل فرم" aria-valuemin={0} aria-valuemax={100} aria-valuenow={completionPercent}>
+          <div className="report-progress-fill h-full rounded-full bg-gradient-to-l from-[#1e4f9b] to-[#4383e6]" style={{ width: `${completionPercent}%` }}/>
+        </div>
+        <div className="mt-2 flex items-center justify-between text-xs text-muted">
+          <span>{nf.format(completedSections)} بخش از ۶ بخش دارای اطلاعات است</span>
+          <span>پیش‌نویس خودکار</span>
+        </div>
+      </header>
 
       {result?.sid !== undefined && <div className="grid gap-2">
         <Alert tone="success">گزارش ثبت شد (شماره {nf.format(result.sid)}) و در انتظار تأیید ادمین است.</Alert>
@@ -511,7 +553,7 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
       {queued > 0 && !result?.queued && <Alert tone="warning">{nf.format(queued)} گزارش در صف ارسال است و با برقراری اتصال فرستاده می‌شود.</Alert>}
 
       <section className={`${panel} grid gap-4 p-4 sm:p-5`}>
-        <h2 className="text-lg font-extrabold">اطلاعات کلی</h2>
+        <div className="flex items-center gap-3"><span className="report-section-number">۰۱</span><div><h2 className="text-lg font-extrabold">مشخصات کلی گزارش</h2><p className={`mt-1 text-xs ${muted}`}>تاریخ، قرارداد و مشخصات عوامل اجرایی</p></div></div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={label}>تاریخ (شمسی)<input dir="ltr" inputMode="numeric" className={`${inputStyle} text-left`} value={draft.date} placeholder="1405/09/04" onChange={e => setGeneral('date', e.target.value)}/></label>
           <label className={label}>پیشرفت فیزیکی (٪)<input dir="ltr" inputMode="decimal" className={`${inputStyle} text-left`} value={draft.progress} placeholder="84" onChange={e => setGeneral('progress', e.target.value)}/></label>
@@ -623,7 +665,7 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
 
       {draft.extras.workshop_status !== 'inactive' && (
         <>
-      <h2 className={`px-1 text-sm font-bold ${muted}`}>فعالیت‌های امروز</h2>
+      <div className="report-section-heading"><span className="report-section-number">۰۲</span><div><h2 className="text-lg font-extrabold">فعالیت‌های اجرایی روز</h2><p className={`mt-1 text-xs ${muted}`}>فعالیت‌های انجام‌شده و مشخصات محل اجرا را وارد کنید.</p></div></div>
       {draft.acts.map((a, i) => {
         const noWork = a.type === NO_WORK
         const needsKm = meta.activities.find(x => x.name === a.type)?.include
@@ -667,16 +709,14 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
           </>}
           <label className={label}>توضیح{noWork ? ' (دلیل بدون اجرا)' : ''}<input className={inputStyle} value={a.notes} onChange={e => setAct(i, 'notes', e.target.value)}/></label>
           {live.length > 0 && <div className="flex flex-wrap gap-2" aria-live="polite">{live.map(h =>
-            <span key={h.text} className={`rounded-full px-3 py-1 text-xs font-bold ${h.warn ? 'bg-[#fff3d8] text-[#805008]' : 'bg-[#e6eefc] text-[#1d4ed8]'}`}>{h.warn ? '⚠ ' : ''}{h.text}</span>)}</div>}
+            <span key={h.text} className={`rounded-full px-3 py-1 text-xs font-bold ${h.warn ? 'bg-[#fff3d8] text-[#805008]' : 'bg-[#e6eefc] text-[#1d4ed8]'}`}>{h.warn ? 'توجه: ' : ''}{h.text}</span>)}</div>}
         </section>
       })}
       <button type="button" className={`${secondary} w-full`} onClick={addAct}><Icon name="plus" size={18}/>افزودن فعالیت</button>
         </>
       )}
 
-      <h2 className={`px-1 text-sm font-bold ${muted}`}>
-        سایر اطلاعات (اختیاری)
-      </h2>
+      <div className="report-section-heading"><span className="report-section-number">۰۳</span><div><h2 className="text-lg font-extrabold">اطلاعات تکمیلی کارگاه</h2><p className={`mt-1 text-xs ${muted}`}>وضعیت محیط، تجهیزات، نیروی انسانی و مصالح</p></div></div>
 
       <section className={`${panel} grid gap-4 p-4 sm:grid-cols-2 sm:p-5`}>
 
@@ -685,7 +725,7 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
 
           <div className="mb-4 flex items-center gap-2">
             <span className="grid size-10 place-items-center rounded-xl bg-[#e5edff] text-brand dark:bg-[#29466e]">
-              <span className="text-xl">🕒</span>
+              <Icon name="clock" size={20}/>
             </span>
 
             <div>
@@ -733,7 +773,7 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
             onClick={setCurrentHour}
             className={secondary}
           >
-            <span>🕒</span>
+            <Icon name="clock" size={17}/>
             ثبت ساعت فعلی
           </button>
         </div>
@@ -763,7 +803,7 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
                 </div>
               </div>
 
-              <span className="text-2xl">⏱️</span>
+              <Icon name="timer" size={22}/>
 
             </div>
 
@@ -825,19 +865,17 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
                   {materialDefinitions.map(item => (
                     <div
                       key={item.key}
-                      className="group grid gap-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafd] p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md dark:border-[#38516a] dark:bg-[#192e49]"
+                      className={`report-material-card group grid gap-3 rounded-xl border p-3 transition-all duration-200 ${materialNumber(materials[item.key]) > 0 ? "is-filled border-[#8eb2ed] bg-[#f3f7ff] dark:bg-[#1b3150]" : "border-[#e2e8f0] bg-[#f8fafd] dark:border-[#38516a] dark:bg-[#192e49]"}`}
                     >
                       <div className="flex items-start justify-between">
                         <div>
                           <h4 className="text-sm font-extrabold text-[#26364d] dark:text-white">
                             {item.label}
                           </h4>
-                          <p className="mt-1 text-[10px] font-semibold tracking-[0.14em] text-muted">
-                            {item.en}
-                          </p>
+                          <p className="mt-1 text-xs text-muted">واحد اندازه‌گیری: تن</p>
                         </div>
 
-                        <span className="mt-1 size-2 rounded-full bg-brand/70 transition-colors group-focus-within:bg-blue-500" />
+                        <span className={`mt-1 size-2 rounded-full transition-colors ${materialNumber(materials[item.key]) > 0 ? "bg-brand" : "bg-[#cbd5e1]"}`} />
                       </div>
 
                       {/* ورودی مقدار */}
@@ -985,13 +1023,13 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
                 className="sm:col-span-2 rounded-2xl border border-[#dce5f2] bg-[#f7f9fd] p-4 dark:border-[#38516a] dark:bg-[#192e49]"
               >
                 <div className="mb-4">
-                  <h3 className="font-extrabold">🚜 ماشین‌آلات فعال</h3>
+                  <h3 className="font-extrabold">ماشین‌آلات فعال</h3>
                   <p className={`mt-1 text-xs ${muted}`}>
                     ماشین‌آلات مورد استفاده را انتخاب و تعداد هرکدام را وارد کنید.
                   </p>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-4">
                   {machineOptions.map(name => {
                     const countKey = `machine_count_${name}`
                     const count = draft.extras[countKey] ?? ''
@@ -1040,11 +1078,11 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
           if (key === 'temp') {
             return (
               <div key={key} className="sm:col-span-2 rounded-2xl border border-[#dce5f2] bg-[#f7f9fd] p-4 dark:border-[#38516a] dark:bg-[#192e49]">
-                <h3 className="mb-4 font-extrabold">🌡️ دمای محیط</h3>
+                <h3 className="mb-4 font-extrabold">دمای محیط</h3>
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className={label}>
-                    ☀️ حداکثر دما
+                    حداکثر دما
                     <input
                       type="number"
                       dir="ltr"
@@ -1056,7 +1094,7 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
                   </label>
 
                   <label className={label}>
-                    ❄️ حداقل دما
+                    حداقل دما
                     <input
                       type="number"
                       dir="ltr"
@@ -1099,29 +1137,30 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
 
       </section>
 
-      <section className={`${panel} grid gap-3 p-4 sm:p-5`}>
-        <div>
-          <h2 className="text-base font-extrabold">پیوست‌های گزارش</h2>
-          <p className={`${muted} mt-1 text-xs`}>حداکثر ۲۰ فایل؛ هر فایل تا ۵۰ مگابایت و مجموع فایل‌ها تا ۲۰۰ مگابایت. فرمت‌های مجاز: JPG، PNG، WEBP، PDF، DOCX، XLSX و CSV.</p>
+      <section className={`${panel} report-attachments grid gap-4 p-4 sm:p-5`}>
+        <div className="flex items-center gap-3">
+          <span className="report-section-number">۰۴</span>
+          <div>
+            <h2 className="text-base font-extrabold">پیوست‌های گزارش</h2>
+            <p className={`${muted} mt-1 text-xs leading-6`}>حداکثر ۲۰ فایل؛ هر فایل تا ۵۰ مگابایت و مجموع فایل‌ها تا ۲۰۰ مگابایت. فرمت‌های مجاز: JPG، PNG، WEBP، PDF، DOCX، XLSX و CSV.</p>
+          </div>
         </div>
-        <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.xlsx,.csv" className={inputStyle} onChange={e => {
-          const picked = Array.from(e.target.files ?? [])
-          const next = [...attachments, ...picked]
-          const total = next.reduce((sum, file) => sum + file.size, 0)
-          const invalid = next.find(file => {
-            const dot = file.name.lastIndexOf('.')
-            return dot < 0 || !ALLOWED_FILES.includes(file.name.slice(dot).toLowerCase()) || file.size > FILE_LIMIT
-          })
-          if (next.length > 20) setAttachmentError('حداکثر ۲۰ فایل می‌توانید انتخاب کنید.')
-          else if (invalid) setAttachmentError('فرمت یا حجم فایل «' + invalid.name + '» مجاز نیست.')
-          else if (total > ATTACHMENT_LIMIT) setAttachmentError('حجم مجموع پیوست‌ها نباید بیشتر از ۲۰۰ مگابایت باشد.')
-          else { setAttachments(next); setAttachmentError('') }
-          e.currentTarget.value = ''
-        }}/>
+        <label
+          htmlFor="report-attachments"
+          className={`report-dropzone flex min-h-36 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-all ${draggingFiles ? 'is-dragging' : ''}`}
+          onDragOver={e => { e.preventDefault(); setDraggingFiles(true) }}
+          onDragLeave={() => setDraggingFiles(false)}
+          onDrop={e => { e.preventDefault(); setDraggingFiles(false); addAttachmentFiles(Array.from(e.dataTransfer.files)) }}
+        >
+          <span className="grid size-11 place-items-center rounded-xl bg-[#eaf1ff] text-brand"><Icon name="upload" size={22}/></span>
+          <span className="text-sm font-bold">فایل‌ها را اینجا رها کنید یا برای انتخاب کلیک کنید</span>
+          <span className={`text-xs ${muted}`}>تصویر، سند و فایل‌های صفحه‌گسترده</span>
+        </label>
+        <input id="report-attachments" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.xlsx,.csv" className="sr-only" onChange={e => { addAttachmentFiles(Array.from(e.target.files ?? [])); e.currentTarget.value = '' }}/>
         {attachmentError && <Alert tone="error">{attachmentError}</Alert>}
-        {attachments.length > 0 && <ul className="grid gap-2 text-sm">
-          {attachments.map((file, index) => <li key={index} className="flex items-center justify-between gap-3 rounded-xl bg-[#f3f6fb] p-3 dark:bg-[#192e49]">
-            <span className="min-w-0 break-all">{file.name} <span className={muted}>({(file.size / 1024 / 1024).toFixed(2)} MB)</span></span>
+        {attachments.length > 0 && <ul className="grid gap-2 text-sm sm:grid-cols-2">
+          {attachments.map((file, index) => <li key={index} className="report-file-item flex min-w-0 items-center justify-between gap-3 rounded-xl border border-[#e3eaf4] bg-[#f7f9fd] p-3 dark:border-[#38516a] dark:bg-[#192e49]">
+            <span className="min-w-0 break-all"><strong className="block truncate">{file.name}</strong><span className={muted}>{(file.size / 1024 / 1024).toFixed(2)} مگابایت</span></span>
             <button type="button" className={secondary} onClick={() => setAttachments(items => items.filter((_, i) => i !== index))}>حذف</button>
           </li>)}
         </ul>}
