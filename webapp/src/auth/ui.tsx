@@ -23,6 +23,9 @@ const icons = {
   plus: <path d="M12 5v14M5 12h14"/>,
   trash: <path d="M4 7h16M9 7V4.5h6V7m3 0-1 13H7L6 7m4 4v6m4-6v6"/>,
   road: <path d="M8 3 4 21M16 3l4 18M12 4v3m0 4v3m0 4v3"/>,
+  clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+  timer: <><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6m-3 0v3m5.5 1.5 1.5-1.5"/></>,
+  upload: <><path d="M12 16V4m-4 4 4-4 4 4"/><path d="M4 16v4h16v-4"/></>,
 }
 export type IconName = keyof typeof icons
 
