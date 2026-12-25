@@ -781,14 +781,6 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
               setExtra('materials', JSON.stringify(next))
             }
 
-            const total = materialDefinitions.reduce(
-              (sum, item) => sum + materialNumber(materials[item.key]),
-              0
-            ) + materials.custom.reduce(
-              (sum, item) => sum + materialNumber(item.quantity),
-              0
-            )
-
             const addCustomMaterial = () => {
               const name = customMaterialName.trim()
               const quantity = customMaterialQuantity.trim()
@@ -983,26 +975,6 @@ export default function ReportForm({ onSaved, goReports }: { onSaved: () => void
                   )}
                 </div>
 
-                {/* جمع کل */}
-                <div className="mx-3 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce5f2] bg-[#f1f5fb] p-4 dark:border-[#38516a] dark:bg-[#203751] sm:mx-4 sm:mb-4">
-                  <div>
-                    <p className="text-sm font-bold">
-                      مجموع مصالح وارده
-                    </p>
-                    <p className={`mt-1 text-xs ${muted}`}>
-                      مجموع تمام مقادیر ثبت‌شده
-                    </p>
-                  </div>
-
-                  <div className="flex items-baseline gap-2" aria-live="polite">
-                    <span className="text-2xl font-extrabold tabular-nums text-brand">
-                      {nf.format(Number(total.toFixed(1)))}
-                    </span>
-                    <span className="text-sm font-semibold text-muted">
-                      تن
-                    </span>
-                  </div>
-                </div>
               </section>
             )
           }
