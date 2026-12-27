@@ -98,7 +98,7 @@ function Details({ person, showPrivate }: { person: Person; showPrivate: boolean
   </dl>
 }
 
-type TreePerson = Person & { children: Person[]; reports: ApiReport[]; contractInfo: ContractRow[]; todayCount: number; monthCount: number; pendingCount: number; lastActivity: string }
+type TreePerson = Person & { children: TreePerson[]; reports: ApiReport[]; contractInfo: ContractRow[]; todayCount: number; monthCount: number; pendingCount: number; lastActivity: string }
 type TreeFilter = 'all' | 'reported' | 'missing' | 'unassigned'
 
 const localDay = (value: string) => {
