@@ -388,3 +388,17 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .analytics-metric, .analytics-panel, .analytics-donut, .analytics-sparkline, .analytics-trend-line { animation: none !important; }
 }
+
+[data-theme="dark"] .dashboard-main article.analytics-metric {
+  border-color: #294058 !important;
+  background: linear-gradient(145deg, #182d49, #14253d) !important;
+  box-shadow: 0 7px 24px rgba(0,0,0,.12) !important;
+}
+[data-theme="dark"] .dashboard-main article.analytics-metric:hover {
+  border-color: #45658c !important;
+  box-shadow: 0 16px 34px rgba(0,0,0,.2) !important;
+}
+[data-theme="dark"] .dashboard-main section.analytics-panel {
+  border-color: #294058 !important;
+  background: #14253d !important;
+}
