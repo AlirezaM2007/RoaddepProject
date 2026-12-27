@@ -366,3 +366,143 @@ body {
 }
 
 @media (min-width: 1024px) { .dashboard-shell > .dashboard-sidebar + div { margin-right: 264px !important; } }
+
+
+/* Dark mode — consistent, high-contrast surfaces across the application */
+.dashboard-shell[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #0b1423;
+  --color-ink: #e7eef9;
+  --color-muted: #a9bad1;
+  --color-line: #2a3c55;
+  --color-brand: #78a8ff;
+  --rd-ink: #e7eef9;
+  --rd-muted: #a9bad1;
+  --rd-line: #2a3c55;
+  --rd-surface: #142238;
+  background:
+    radial-gradient(ellipse at 78% 0%, rgba(57,105,181,.13), transparent 34rem),
+    linear-gradient(180deg,#101d30 0%,#0b1423 100%) !important;
+  color: #e7eef9 !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main {
+  color: #e7eef9;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-header {
+  background: rgba(17,31,50,.94) !important;
+  border-bottom-color: #2a3c55 !important;
+  color: #e7eef9;
+  box-shadow: 0 8px 28px rgba(0,0,0,.20) !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-header .text-muted,
+.dashboard-shell[data-theme="dark"] .dashboard-main .text-muted {
+  color: #a9bad1 !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main article {
+  color: #e7eef9;
+  background: linear-gradient(145deg,#192b43 0%,#142238 100%) !important;
+  border-color: #2b405c !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,.18) !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main article:hover {
+  border-color: #46658e !important;
+  box-shadow: 0 14px 30px rgba(0,0,0,.25) !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main article::after {
+  background: rgba(104,157,239,.08);
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main section.rounded-2xl.border,
+.dashboard-shell[data-theme="dark"] .dashboard-main section[class*="rounded-2xl"][class*="border"] {
+  color: #e7eef9;
+  background: #142238 !important;
+  border-color: #2b405c !important;
+  box-shadow: 0 8px 26px rgba(0,0,0,.18) !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main section.rounded-2xl.border:hover {
+  border-color: #46658e !important;
+  box-shadow: 0 12px 30px rgba(0,0,0,.24) !important;
+}
+/* Keep the blue overview hero visually rich in both themes. */
+.dashboard-shell[data-theme="dark"] .dashboard-main > section:first-child:is(.relative) {
+  background:
+    radial-gradient(circle at 5% 110%,rgba(108,163,255,.22),transparent 20rem),
+    radial-gradient(circle at 92% -20%,rgba(120,169,245,.20),transparent 22rem),
+    linear-gradient(115deg,#15345f 0%,#1d477f 55%,#132d53 100%) !important;
+  border-color: rgba(117,160,225,.28) !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main table thead {
+  color: #d7e4f6;
+  background: #1b2d45 !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main table tbody tr {
+  border-color: #2a3c55 !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main table tbody tr:hover {
+  background: #1b304b !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main table th,
+.dashboard-shell[data-theme="dark"] .dashboard-main table td {
+  color: #dce7f6;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main input,
+.dashboard-shell[data-theme="dark"] .dashboard-main select,
+.dashboard-shell[data-theme="dark"] .dashboard-main textarea,
+.dashboard-shell[data-theme="dark"] .dashboard-main label > input,
+.dashboard-shell[data-theme="dark"] .dashboard-main label > select,
+.dashboard-shell[data-theme="dark"] .dashboard-main label > textarea {
+  color: #e7eef9 !important;
+  background-color: #192b43 !important;
+  border-color: #3a506d !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main input::placeholder,
+.dashboard-shell[data-theme="dark"] .dashboard-main textarea::placeholder {
+  color: #91a5c0 !important;
+  opacity: 1;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main input:focus,
+.dashboard-shell[data-theme="dark"] .dashboard-main select:focus,
+.dashboard-shell[data-theme="dark"] .dashboard-main textarea:focus {
+  border-color: #78a8ff !important;
+  box-shadow: 0 0 0 3px rgba(120,168,255,.16) !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main dl > div {
+  color: #dce7f6;
+  background: #1b2d45 !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main .bg-white,
+.dashboard-shell[data-theme="dark"] .dashboard-main .bg-\[\#fafcff\] {
+  background-color: #192b43 !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main .text-ink {
+  color: #e7eef9 !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main .text-brand {
+  color: #9fc2ff !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main .border-line {
+  border-color: #2a3c55 !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main button:hover:not(:disabled) {
+  border-color: #48658a;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main dialog {
+  color: #e7eef9;
+  background: #142238;
+  border-color: #344a66;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main option {
+  color: #e7eef9;
+  background: #192b43;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main .bg-\[\#f5f8fd\],
+.dashboard-shell[data-theme="dark"] .dashboard-main .bg-\[\#f5f6fa\],
+.dashboard-shell[data-theme="dark"] .dashboard-main .bg-\[\#f3f6fb\] {
+  background-color: #1b2d45 !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main .text-muted {
+  color: #a9bad1 !important;
+}
+.dashboard-shell[data-theme="dark"] .dashboard-main .text-\[\#142b49\],
+.dashboard-shell[data-theme="dark"] .dashboard-main .text-\[\#142b4b\] {
+  color: #e7eef9 !important;
+}
