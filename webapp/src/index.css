@@ -540,3 +540,38 @@ body {
   from { opacity: 0; transform: translateY(7px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+
+/* Fix KPI accent rail sizing: keep the decorative rail narrow and size only the icon tile. */
+.dashboard-main article > span:first-child {
+  width: 3px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  inset-block: 16px !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+}
+.dashboard-main article > span:last-child {
+  width: 44px !important;
+  height: 44px !important;
+  flex: 0 0 44px !important;
+  border-radius: 13px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.65);
+}
+.dashboard-main article > span:last-child svg {
+  width: 20px;
+  height: 20px;
+}
+.dashboard-main article::after {
+  z-index: 0;
+}
+.dashboard-main article > * {
+  z-index: 1;
+}
+@media (max-width: 639px) {
+  .dashboard-main article > span:last-child {
+    width: 38px !important;
+    height: 38px !important;
+    flex-basis: 38px !important;
+  }
+}
