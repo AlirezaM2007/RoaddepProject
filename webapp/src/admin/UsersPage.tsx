@@ -105,7 +105,7 @@ const localDay = (value: string) => {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
-const todayKey = () => localDay(new Date().toISOString())
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const monthKey = () => todayKey().slice(0, 7)
 const normalize = (value: string) => value.toLocaleLowerCase('fa').replace(/[\u200c\s]/g, '')
 
@@ -270,7 +270,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
             <p className="mt-1 font-semibold">{selectedNode.contractInfo.map(c => c.hoza || c.axes.join('، ')).filter(Boolean).join(' · ') || 'اطلاعات حوزه ثبت نشده'}</p>
           </div>}
           <div className="flex flex-wrap gap-2">
-            {selected.can_edit && <button type="button" className={`${primary} flex-1`} onClick={() => onEdit(selected)}><Icon name="edit" size={16}/>ویرایش مشخصات</button>}
+            {selected.can_edit && <button type="button" className={`${primary} flex-1`} onClick={() => onEdit(selected)}><Icon name="user" size={16}/>ویرایش مشخصات</button>}
             <button type="button" className={`${secondary} flex-1`} onClick={() => setSelectedId(null)}>بستن جزئیات</button>
           </div>
           <p className={`text-[11px] leading-6 ${muted}`}>وضعیت فعال یا غیرفعال حساب در API فعلی ذخیره نمی‌شود؛ بنابراین این نما فقط وضعیت واقعی گزارش‌دهی را نشان می‌دهد و وضعیت حساب را حدس نمی‌زند.</p>
