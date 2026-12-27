@@ -127,14 +127,16 @@ function BrandMark() {
   return <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#6384aa] bg-[#1f4e78] text-white">{failed ? <Icon name="file" size={26}/> : <img src={mark} alt="" className="size-full object-cover" onError={() => setFailed(true)}/>}</span>
 }
 
-function Metric({ label, value, icon, tone, detail }: { label: string; value: number; icon: IconName; tone: string; detail: string }) {
-  return <article className={`${panel} flex items-start justify-between gap-2 p-4 xl:p-5`}>
-    <div className="min-w-0">
-      <h3 className="text-sm font-semibold text-muted dark:text-[#bac9df]">{label}</h3>
-      <p className="mt-1 text-[32px] leading-[1.15] font-extrabold tabular-nums">{nf.format(value)}</p>
-      <p className="mt-2 text-sm text-muted dark:text-[#bac9df]">{detail}</p>
+function Metric({ label, value, icon, tone, detail, accent, ratio }: { label: string; value: number; icon: IconName; tone: string; detail: string; accent: string; ratio: number }) {
+  return <article className={`${panel} group relative flex min-h-[142px] items-start justify-between gap-3 overflow-hidden p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(20,43,75,.10)] xl:p-5`}>
+    <span className="absolute inset-y-4 end-0 w-[3px] rounded-s-full" style={{ background: accent }}/>
+    <div className="min-w-0 pe-1">
+      <h3 className="text-sm font-bold text-muted dark:text-[#bac9df]">{label}</h3>
+      <p className="mt-2 text-[34px] leading-none font-black tracking-tight tabular-nums">{nf.format(value)}</p>
+      <p className="mt-2 text-xs font-medium text-muted dark:text-[#bac9df]">{detail}</p>
+      <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[#edf1f7] dark:bg-[#263b55]"><span className="block h-full rounded-full transition-[width] duration-700" style={{ width: `${Math.max(0, Math.min(100, ratio))}%`, background: accent }}/></div>
     </div>
-    <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${tone}`}><Icon name={icon} size={22}/></span>
+    <span className={`grid size-10 shrink-0 place-items-center rounded-xl border border-current/10 ${tone}`}><Icon name={icon} size={20}/></span>
   </article>
 }
 
@@ -152,13 +154,9 @@ function Trend({ reports, range, onRange }: { reports: Report[]; range: number; 
   return <section className={`${panel} min-w-0 p-4 sm:p-5`}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="text-lg font-extrabold">روند ثبت گزارش‌ها</h2><p className="mt-0.5 text-sm text-muted dark:text-[#bac9df]">تعداد گزارش‌های ثبت‌شده به تفکیک روز</p></div>
-      <label className="relative">
-        <span className="sr-only">بازه زمانی نمودار</span>
-        <select className={`${secondary} appearance-none ps-3 pe-9`} value={range} onChange={e => onRange(Number(e.target.value))}>
-          <option value={7}>۷ روز اخیر</option><option value={14}>۱۴ روز اخیر</option>
-        </select>
-        <span className="pointer-events-none absolute end-3 top-3.5"><Icon name="chevron" size={16}/></span>
-      </label>
+      <div role="group" aria-label="بازه زمانی نمودار" className="inline-flex rounded-xl border border-line bg-[#f4f7fb] p-1 dark:border-[#38516a] dark:bg-[#192e49]">
+        {[{value:7,label:'هفته'},{value:14,label:'۱۴ روز'}].map(option => <button key={option.value} type="button" aria-pressed={range===option.value} onClick={() => onRange(option.value)} className={`min-h-9 rounded-lg px-3 text-xs font-bold transition-all ${range===option.value ? 'bg-white text-[#1e4d91] shadow-sm dark:bg-[#29496f] dark:text-white' : 'text-muted hover:text-ink dark:text-[#bac9df] dark:hover:text-white'}`}>{option.label}</button>)}
+      </div>
     </div>
     <div className="mt-4">
       <div dir="ltr" className="flex h-[155px] gap-2">
@@ -299,11 +297,15 @@ export default function App({ account }: { account?: ReactNode } = {}) {
     else window.location.hash = `#/${to}`
   }
 
-  const metrics: { label: string; value: number; icon: IconName; tone: string; detail: string }[] = [
-    { label: 'کل گزارش‌ها', value: reports.length, icon: 'file', tone: 'bg-[#eaf1ff] text-[#2459b9]', detail: isAdmin ? 'گزارش در سامانه' : 'گزارش‌های شما' },
-    { label: 'گزارش‌های تأیید شده', value: counts.approved, icon: 'check', tone: 'bg-[#e5f7ef] text-[#10654f]', detail: 'بررسی تکمیل شده' },
-    { label: 'در انتظار بررسی', value: counts.review, icon: 'clock', tone: 'bg-[#fff3d8] text-[#805008]', detail: 'نیازمند پیگیری' },
-    { label: 'نیازمند اصلاح', value: counts.rejected, icon: 'edit', tone: 'bg-[#fdeceb] text-[#8f1f19]', detail: 'برگشت‌خورده برای اصلاح' },
+  const todayKey = dateKey(today)
+  const todayReports = reports.filter(report => report.date === todayKey)
+  const monthReports = reports.filter(report => report.date.slice(0, 7) === todayKey.slice(0, 7))
+  const share = (value: number) => reports.length ? value * 100 / reports.length : 0
+  const metrics: { label: string; value: number; icon: IconName; tone: string; detail: string; accent: string; ratio: number }[] = [
+    { label: 'کل گزارش‌ها', value: reports.length, icon: 'file', tone: 'bg-[#eaf1ff] text-[#2459b9] dark:bg-[#203b60] dark:text-[#a9c8ff]', detail: isAdmin ? 'مجموع گزارش‌های دریافتی' : 'مجموع گزارش‌های شما', accent: '#3474d4', ratio: 100 },
+    { label: 'گزارش‌های تأیید شده', value: counts.approved, icon: 'check', tone: 'bg-[#e5f7ef] text-[#10654f] dark:bg-[#173f3a] dark:text-[#78d6b3]', detail: `${nf.format(Math.round(share(counts.approved)))}٪ از کل گزارش‌ها`, accent: '#159875', ratio: share(counts.approved) },
+    { label: 'در انتظار بررسی', value: counts.review, icon: 'clock', tone: 'bg-[#fff3d8] text-[#805008] dark:bg-[#49391e] dark:text-[#f3c66e]', detail: counts.review ? 'نیازمند اقدام' : 'بدون مورد معوق', accent: '#d99a25', ratio: share(counts.review) },
+    { label: 'نیازمند اصلاح', value: counts.rejected, icon: 'edit', tone: 'bg-[#fdeceb] text-[#8f1f19] dark:bg-[#4b292d] dark:text-[#f3a09a]', detail: counts.rejected ? 'بازگشت برای اصلاح' : 'بدون مورد اصلاحی', accent: '#c84d50', ratio: share(counts.rejected) },
   ]
   return (
     <div dir="rtl" lang="fa" data-theme={dark ? 'dark' : 'light'} className="dashboard-shell min-h-screen bg-canvas text-ink dark:bg-[#0d192b] dark:text-[#eaf1ff]">
@@ -331,42 +333,62 @@ export default function App({ account }: { account?: ReactNode } = {}) {
           {notice && <p role="status" className="rounded-xl border border-[#badfce] bg-[#e5f7ef] px-4 py-2 text-sm font-bold text-[#11604e]">{notice}</p>}
           {exportError && <p role="alert" className="rounded-xl border border-[#f2c4c0] bg-[#fdeceb] px-4 py-2 text-sm font-bold text-[#8f1f19]">{exportError}</p>}
           {view === 'new' ? <ReportForm onSaved={load} goReports={() => navigate('reports')}/> : view === 'users' ? <UsersPage/> : view === 'contracts' ? <ContractsPage/> : <>
-          {view === 'overview' ? <section className="relative isolate overflow-hidden rounded-[20px] bg-linear-to-l from-[#1e3f75] via-[#234d90] to-[#142e59] px-5 py-5 text-white sm:px-7">
-            <HeroArt/>
-            <div className="relative max-w-full sm:max-w-[65%]">
-              <p className="inline-flex items-center gap-2 rounded-full border border-[#86aae1] bg-[#365b95] px-2.5 py-0.5 text-xs font-bold text-white"><span className="size-1.5 rounded-full bg-[#97c3ff]"/>داشبورد نظارت</p>
-              <h1 className="mt-2 text-[25px] leading-tight font-extrabold sm:text-[32px]">سامانه گزارش روزانه نظارت</h1>
-              <p className="mt-2 text-sm leading-relaxed text-[#e2edff]">ثبت، پیگیری و تحلیل گزارش‌های نظارتی در یک نگاه</p>
-              <button type="button" onClick={() => navigate(user.role === 'supervisor' ? 'new' : 'reports')} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-extrabold text-[#1a468f] transition-colors hover:bg-[#e6efff]"><Icon name={user.role === 'supervisor' ? 'plus' : 'file'} size={18}/>{user.role === 'supervisor' ? 'ثبت گزارش جدید' : 'مشاهده گزارش‌ها'}</button>
-              {user.role !== 'supervisor' && <button type="button" disabled={exporting} onClick={() => void exportExcel()} className="ms-3 mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/50 px-4 text-sm font-extrabold text-white transition-colors hover:bg-white/10 disabled:cursor-wait disabled:opacity-70"><Icon name="download" size={18}/>{exporting ? 'در حال ساخت فایل…' : 'دریافت فایل Excel'}</button>}
+          {view === 'overview' ? <section className="overview-hero-formal relative isolate overflow-hidden rounded-[18px] border border-white/10 px-5 py-5 text-white shadow-[0_14px_34px_rgba(15,41,74,.22)] sm:px-7">
+            <div className="relative z-[1] flex flex-wrap items-center justify-between gap-5">
+              <div className="min-w-0">
+                <p className="inline-flex items-center gap-2 text-xs font-bold text-[#c8dcfb]"><span className="size-2 rounded-full bg-[#55d6a5] shadow-[0_0_0_4px_rgba(85,214,165,.13)]"/>سامانه جامع نظارت کارگاهی <span className="text-white/40">/</span> نمای مدیریتی</p>
+                <h1 className="mt-2 text-[23px] leading-tight font-black sm:text-[29px]">پایش روزانه گزارش‌ها و وضعیت کارگاه‌ها</h1>
+                <p className="mt-1.5 text-sm text-[#d7e5f8]">خلاصه عملکرد ناظران، وضعیت بررسی گزارش‌ها و موارد نیازمند اقدام</p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => navigate(user.role === 'supervisor' ? 'new' : 'reports')} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-4 text-sm font-extrabold text-[#173d6e] transition hover:bg-[#eaf2ff]"><Icon name={user.role === 'supervisor' ? 'plus' : 'file'} size={17}/>{user.role === 'supervisor' ? 'ثبت گزارش جدید' : 'همه گزارش‌ها'}</button>
+                  {user.role !== 'supervisor' && <button type="button" disabled={exporting} onClick={() => void exportExcel()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 bg-white/5 px-4 text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-60"><Icon name="download" size={17}/>{exporting ? 'در حال آماده‌سازی…' : 'دریافت خروجی اکسل'}</button>}
+                </div>
+              </div>
+              <div className="grid min-w-[250px] flex-1 grid-cols-3 divide-x divide-x-reverse divide-white/15 rounded-xl border border-white/15 bg-white/[0.07] px-2 py-3 backdrop-blur-sm sm:max-w-[470px]">
+                <div className="px-2 text-center"><p className="text-[11px] text-[#c5d8f3]">گزارش امروز</p><strong className="mt-1 block text-2xl font-black tabular-nums">{nf.format(todayReports.length)}</strong><span className="text-[10px] text-[#c5d8f3]">مورد ثبت‌شده</span></div>
+                <div className="px-2 text-center"><p className="text-[11px] text-[#c5d8f3]">در انتظار بررسی</p><strong className="mt-1 block text-2xl font-black tabular-nums">{nf.format(counts.review)}</strong><span className="text-[10px] text-[#c5d8f3]">مورد باز</span></div>
+                <div className="px-2 text-center"><p className="text-[11px] text-[#c5d8f3]">گزارش این ماه</p><strong className="mt-1 block text-2xl font-black tabular-nums">{nf.format(monthReports.length)}</strong><span className="text-[10px] text-[#c5d8f3]">مورد ثبت‌شده</span></div>
+              </div>
             </div>
+            <div className="pointer-events-none absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(255,255,255,.07)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.07)_1px,transparent_1px)] [background-size:28px_28px] [mask-image:linear-gradient(90deg,transparent,black)]"/>
           </section> : <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h1 className="text-2xl font-extrabold">{viewTitle}</h1><p className="mt-1 text-sm text-muted dark:text-[#bac9df]">{view === 'analysis' ? 'روند ثبت و وضعیت گزارش‌های نظارتی' : 'جستجو و مشاهده گزارش‌های روزانه'}</p></div>
             {view === 'reports' && user.role === 'supervisor' && <button type="button" className={primary} onClick={() => navigate('new')}><Icon name="plus" size={18}/>ثبت گزارش جدید</button>}
             {view === 'reports' && user.role !== 'supervisor' && <button type="button" className={primary} disabled={exporting} onClick={() => void exportExcel()}><Icon name="download" size={18}/>{exporting ? 'در حال ساخت فایل…' : 'دریافت فایل Excel'}</button>}
           </div>}
           {view !== 'reports' && <>
-            <section aria-label="خلاصه گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
+            <section aria-label="شاخص‌های مدیریتی گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
               {metrics.map(metric => <Metric key={metric.label} {...metric}/>)}
             </section>
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(325px,1fr)]">
+            {view === 'overview' ? <>
+              <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
+                <section className={`${panel} min-w-0 overflow-hidden`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3.5 dark:border-[#294058] sm:px-5">
+                    <div><h2 className="text-lg font-extrabold">آخرین گزارش‌های ثبت‌شده</h2><p className="mt-0.5 text-sm text-muted dark:text-[#bac9df]">گزارش‌های اخیر برای پیگیری سریع</p></div>
+                    <button type="button" className={secondary} onClick={() => navigate('reports')}>مشاهده همه<Icon name="arrow" size={17}/></button>
+                  </div>
+                  <ReportTable rows={sorted.slice(0, 5)} open={setModal} empty={loading ? 'در حال بارگیری…' : loadError || 'هنوز گزارشی ثبت نشده است.'}/>
+                </section>
+                <Breakdown counts={counts} total={reports.length} onSelect={status => { navigate('reports'); setFilter(status) }}/>
+              </div>
+              <Trend reports={reports} range={range} onRange={setRange}/>
+            </> : <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(325px,1fr)]">
               <Trend reports={reports} range={range} onRange={setRange}/>
               <Breakdown counts={counts} total={reports.length} onSelect={status => { navigate('reports'); setFilter(status) }}/>
-            </div>
+            </div>}
           </>}
-          {view !== 'analysis' && <section className={`${panel} overflow-hidden`}>
+          {view === 'reports' && <section className={`${panel} overflow-hidden`}>
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5">
-              <div><h2 className="text-lg font-extrabold">{view === 'overview' ? 'آخرین گزارش‌ها' : 'فهرست گزارش‌ها'}</h2><p className="mt-0.5 text-sm text-muted dark:text-[#bac9df]">{view === 'overview' ? 'گزارش‌هایی که به‌تازگی ثبت شده‌اند' : `${nf.format(filtered.length)} گزارش`}</p></div>
-              {view === 'overview' ? <button type="button" className={secondary} onClick={() => navigate('reports')}>مشاهده همه<Icon name="arrow" size={17}/></button> :
-                <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-                  <label className="relative min-w-0 flex-1">
-                    <span className="sr-only">جستجوی قرارداد، تاریخ یا ناظر</span><span className="pointer-events-none absolute start-3 top-3 text-muted dark:text-[#bac9df]"><Icon name="search" size={18}/></span>
-                    <input className={`${inputStyle} ps-9`} value={query} placeholder="قرارداد، تاریخ یا ناظر" onChange={e => setQuery(e.target.value)}/>
-                  </label>
-                  <label><span className="sr-only">فیلتر وضعیت</span><select value={filter} onChange={e => setFilter(e.target.value as Status | 'all')} className={inputStyle}><option value="all">همه وضعیت‌ها</option>{statusKeys.map(status => <option key={status} value={status}>{statuses[status].label}</option>)}</select></label>
-                </div>}
+              <div><h2 className="text-lg font-extrabold">فهرست گزارش‌ها</h2><p className="mt-0.5 text-sm text-muted dark:text-[#bac9df]">{nf.format(filtered.length)} گزارش</p></div>
+              <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                <label className="relative min-w-0 flex-1">
+                  <span className="sr-only">جستجوی قرارداد، تاریخ یا ناظر</span><span className="pointer-events-none absolute start-3 top-3 text-muted dark:text-[#bac9df]"><Icon name="search" size={18}/></span>
+                  <input className={`${inputStyle} ps-9`} value={query} placeholder="قرارداد، تاریخ یا ناظر" onChange={e => setQuery(e.target.value)}/>
+                </label>
+                <label><span className="sr-only">فیلتر وضعیت</span><select value={filter} onChange={e => setFilter(e.target.value as Status | 'all')} className={inputStyle}><option value="all">همه وضعیت‌ها</option>{statusKeys.map(status => <option key={status} value={status}>{statuses[status].label}</option>)}</select></label>
+              </div>
             </div>
-            <ReportTable rows={view === 'overview' ? sorted.slice(0, 4) : filtered} open={setModal} empty={loading ? 'در حال بارگیری…' : loadError || (reports.length ? 'گزارشی با این مشخصات پیدا نشد.' : user.role === 'supervisor' ? 'هنوز گزارشی ثبت نشده است. با «ثبت گزارش جدید» شروع کنید.' : 'هنوز گزارشی از ناظران مقیم برای بررسی ثبت نشده است.')}/>
+            <ReportTable rows={filtered} open={setModal} empty={loading ? 'در حال بارگیری…' : loadError || (reports.length ? 'گزارشی با این مشخصات پیدا نشد.' : user.role === 'supervisor' ? 'هنوز گزارشی ثبت نشده است. با «ثبت گزارش جدید» شروع کنید.' : 'هنوز گزارشی از ناظران مقیم برای بررسی ثبت نشده است.')}/>
           </section>}
           </>}
         </main>
