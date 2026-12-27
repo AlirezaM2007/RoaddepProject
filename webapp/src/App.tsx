@@ -98,30 +98,6 @@ const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink transition-colors hover:bg-[#edf3fd] dark:border-[#38516a] dark:bg-[#172b46] dark:text-[#eaf1ff] dark:hover:bg-[#243b57]'
 const inputStyle = 'min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm dark:border-[#38516a] dark:bg-[#172b46]'
 
-function HeroArt() {
-  return (
-    <svg aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 hidden h-full w-[390px] sm:block" viewBox="0 0 390 184" fill="none">
-      <defs>
-        <pattern id="hero-grid" width="23" height="23" patternUnits="userSpaceOnUse"><path d="M23 0H0v23" stroke="#a4c6ff" strokeOpacity=".16"/></pattern>
-        <radialGradient id="grid-fade"><stop stopColor="white"/><stop offset="1" stopColor="white" stopOpacity="0"/></radialGradient>
-        <mask id="hero-mask"><ellipse cx="155" cy="91" rx="210" ry="143" fill="url(#grid-fade)"/></mask>
-        <linearGradient id="hero-sheet" x1="89" y1="43" x2="225" y2="154" gradientUnits="userSpaceOnUse"><stop stopColor="#83adf7" stopOpacity=".57"/><stop offset="1" stopColor="#456eb7" stopOpacity=".29"/></linearGradient>
-      </defs>
-      <path d="M0 0h390v184H0z" fill="url(#hero-grid)" mask="url(#hero-mask)"/>
-      <g stroke="#a9c8ff" strokeOpacity=".2"><circle cx="153" cy="96" r="69"/><circle cx="153" cy="96" r="97"/><circle cx="153" cy="96" r="125"/><path d="M14 132h52l18-18h27m106-55h44l18-18h42"/></g>
-      <g fill="#a9c8ff"><circle cx="14" cy="132" r="2.5"/><circle cx="320" cy="41" r="2.5"/><circle cx="248" cy="118" r="3"/><circle cx="66" cy="55" r="2.5"/></g>
-      <g transform="rotate(-10 156 91)">
-        <rect x="103" y="34" width="106" height="122" rx="14" fill="#132f66" fillOpacity=".76" stroke="#6897ec" transform="translate(10 6)"/>
-        <path d="M115 29h63l29 28v79c0 7-5 12-12 12h-80c-7 0-12-5-12-12V41c0-7 5-12 12-12Z" fill="url(#hero-sheet)" stroke="#a9caff" strokeWidth="1.4"/>
-        <path d="M178 29v20c0 5 4 8 8 8h21" stroke="#a9caff" strokeWidth="1.4"/>
-        <path d="M123 70h48m-48 13h61m-61 13h52m-52 13h31" stroke="#b6d1ff" strokeWidth="3" strokeLinecap="round" opacity=".85"/>
-      </g>
-      <circle cx="204" cy="124" r="24" fill="#3170cd" stroke="#9dc4ff" strokeWidth="1.4"/><path d="m193 124 7 7 13-14" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/>
-      <path d="M82 111v10m-5-5h10m151-86v12m-6-6h12m-6 110v8m-4-4h8" stroke="#a9caff" strokeLinecap="round"/>
-    </svg>
-  )
-}
-
 function BrandMark() {
   const [failed, setFailed] = useState(false)
   return <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#6384aa] bg-[#1f4e78] text-white">{failed ? <Icon name="file" size={26}/> : <img src={mark} alt="" className="size-full object-cover" onError={() => setFailed(true)}/>}</span>
