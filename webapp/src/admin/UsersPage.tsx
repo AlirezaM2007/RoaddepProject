@@ -110,10 +110,11 @@ const monthKey = () => todayKey().slice(0, 7)
 const normalize = (value: string) => value.toLocaleLowerCase('fa').replace(/[\u200c\s]/g, '')
 
 function Stat({ label, value, hint }: { label: string; value: number; hint: string }) {
-  return <div className={`${panel} min-w-0 p-3 sm:p-4`}>
-    <p className={`text-xs font-semibold ${muted}`}>{label}</p>
-    <p className="mt-1 text-2xl font-extrabold tabular-nums">{value.toLocaleString('fa-IR')}</p>
-    <p className={`mt-1 text-[11px] ${muted}`}>{hint}</p>
+  return <div className="group relative min-w-0 overflow-hidden rounded-2xl border border-[#dce6f3] bg-gradient-to-br from-white via-white to-[#f2f6ff] p-4 shadow-[0_8px_24px_rgba(29,66,120,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(29,66,120,0.10)] dark:border-[#294058] dark:from-[#172b46] dark:via-[#14253d] dark:to-[#1b3554]">
+    <span className="absolute -left-5 -top-7 size-20 rounded-full bg-[#dce9ff]/70 blur-2xl dark:bg-[#315b91]/30"/>
+    <p className={`relative text-xs font-semibold ${muted}`}>{label}</p>
+    <p className="relative mt-2 text-3xl font-black tabular-nums tracking-tight">{value.toLocaleString('fa-IR')}</p>
+    <p className={`relative mt-1.5 text-[11px] ${muted}`}>{hint}</p>
   </div>
 }
 
@@ -128,8 +129,8 @@ function TreeNode({ node, level, expanded, onToggle, selected, onSelect, query }
     <div className="flex items-stretch gap-2">
       {level > 0 && <span aria-hidden="true" className="absolute -right-4 top-6 h-px w-4 bg-[#cbd5e1] dark:bg-[#38516a]"/>}
       <button type="button" onClick={() => onSelect(node)} aria-pressed={selected === node.username}
-        className={`group flex min-h-[76px] min-w-0 flex-1 items-center gap-3 rounded-xl border px-3 py-3 text-start transition-colors ${selected === node.username ? 'border-brand bg-[#f1f6ff] shadow-sm dark:bg-[#1b3554]' : 'border-line bg-white hover:border-[#a9bfdc] hover:bg-[#f8faff] dark:border-[#294058] dark:bg-[#14253d] dark:hover:bg-[#192e49]'}`}>
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#eaf1ff] text-sm font-extrabold text-[#2459b9] dark:bg-[#203b60] dark:text-[#b9d2ff]">{node.name.trim().charAt(0) || '?'}</span>
+        className={`group flex min-h-[88px] min-w-0 flex-1 items-center gap-3 rounded-2xl border px-4 py-3 text-start shadow-[0_3px_12px_rgba(20,50,90,0.035)] transition-all duration-200 ${selected === node.username ? 'border-[#6f9ee8] bg-gradient-to-l from-[#edf4ff] to-white shadow-[0_8px_22px_rgba(37,89,185,0.12)] ring-1 ring-[#8bb2ef]/40 dark:border-[#527db7] dark:from-[#1c3b60] dark:to-[#172b46]' : 'border-[#e1e9f3] bg-white hover:-translate-y-0.5 hover:border-[#a9bfdc] hover:shadow-[0_8px_20px_rgba(20,50,90,0.08)] dark:border-[#294058] dark:bg-[#14253d] dark:hover:bg-[#192e49]'}`}>
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#dceaff] to-[#f0f5ff] text-base font-black text-[#2459b9] shadow-inner dark:from-[#294d78] dark:to-[#203b60] dark:text-[#c7dcff]">{node.name.trim().charAt(0) || '?'}</span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2"><strong className="truncate text-sm">{node.name}</strong><span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${roleBadge[node.role]}`}>{roleLabel[node.role]}</span></span>
           <span className={`mt-1 block truncate text-xs ${muted}`}>{node.role === 'supervisor' ? (node.contractInfo.map(c => c.hoza || c.axes.join('، ')).filter(Boolean).slice(0, 2).join(' · ') || 'حوزه ثبت نشده') : `${node.children.length.toLocaleString('fa-IR')} ناظر مقیم زیرمجموعه`}</span>
@@ -220,7 +221,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
     </div>
 
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div className={`${panel} min-w-0 p-3 sm:p-4`}>
+      <div className="min-w-0 rounded-2xl border border-[#dce6f3] bg-white p-3 shadow-[0_10px_30px_rgba(25,55,100,0.06)] sm:p-5 dark:border-[#294058] dark:bg-[#14253d]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-extrabold">ساختار سلسله‌مراتب نظارت</h2><p className={`mt-1 text-xs ${muted}`}>برای دیدن جزئیات، روی نام کاربر بزنید؛ فلش، زیرمجموعه را باز و بسته می‌کند.</p></div>
           <span className={`text-xs ${muted}`}>{visibleUsers.length.toLocaleString('fa-IR')} کاربر · {totalReports.toLocaleString('fa-IR')} گزارش دریافتی</span>
@@ -251,8 +252,8 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
         </div>
       </div>
 
-      <aside className={`${panel} min-w-0 xl:sticky xl:top-24`}>
-        <div className="border-b border-line p-4 dark:border-[#294058]"><h2 className="font-extrabold">چیت‌شیت نظارت</h2><p className={`mt-1 text-xs ${muted}`}>خلاصه عملکرد و اطلاعات کاربر انتخاب‌شده</p></div>
+      <aside className="min-w-0 overflow-hidden rounded-2xl border border-[#dce6f3] bg-white shadow-[0_10px_30px_rgba(25,55,100,0.06)] xl:sticky xl:top-24 dark:border-[#294058] dark:bg-[#14253d]">
+        <div className="border-b border-[#e5edf7] bg-gradient-to-l from-[#edf4ff] to-white p-4 dark:border-[#294058] dark:from-[#1d3a5e] dark:to-[#14253d]"><h2 className="font-extrabold">چیت‌شیت نظارت</h2><p className={`mt-1 text-xs ${muted}`}>خلاصه عملکرد و اطلاعات کاربر انتخاب‌شده</p></div>
         {!selected || !selectedNode ? <div className={`p-5 text-sm leading-7 ${muted}`}>یک ناظر عالی یا ناظر مقیم را از درخت انتخاب کنید تا مشخصات، حوزه فعالیت و آمار گزارش‌های او اینجا نمایش داده شود.</div> : <div className="space-y-4 p-4">
           <div className="flex items-center gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#eaf1ff] text-lg font-extrabold text-[#2459b9] dark:bg-[#203b60] dark:text-[#b9d2ff]">{selected.name.trim().charAt(0) || '?'}</span>
@@ -325,16 +326,19 @@ export default function UsersPage() {
     </li>)
 
   return (
-    <div className="mx-auto max-w-[1450px] space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-[1500px] space-y-5">
+      <div className="relative overflow-hidden rounded-2xl border border-[#d9e5f5] bg-gradient-to-l from-[#eaf2ff] via-white to-[#f7faff] px-5 py-5 shadow-[0_10px_28px_rgba(28,66,125,0.07)] dark:border-[#294058] dark:from-[#1c3b60] dark:via-[#172b46] dark:to-[#14253d] sm:px-6">
+        <span className="pointer-events-none absolute -left-8 -top-12 size-40 rounded-full bg-[#b8d2ff]/35 blur-3xl dark:bg-[#4778b8]/20"/>
+      <div className="relative flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold">{isHost ? 'مرکز نظارت کاربران' : 'ناظران مقیم من'}</h1>
+          <h1 className="text-2xl font-black tracking-tight sm:text-[28px]">{isHost ? 'مرکز نظارت کاربران' : 'ناظران مقیم من'}</h1>
           <p className={`mt-1 text-sm ${muted}`}>{isHost ? 'نمای یکپارچه ساختار ناظران، حوزه‌های فعالیت و عملکرد گزارش‌دهی.' : 'ناظران مقیمی که گزارش‌هایشان را شما بررسی می‌کنید.'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {isHost && <button type="button" className={secondary} onClick={() => void load()}><Icon name="refresh" size={17}/>به‌روزرسانی</button>}
           {isHost && editing !== 'new' && <button type="button" className={primary} onClick={() => { setNotice(''); setEditing('new') }}><Icon name="plus" size={18}/>افزودن کاربر</button>}
         </div>
+      </div>
       </div>
 
       {notice && <Alert tone="success">{notice}</Alert>}
