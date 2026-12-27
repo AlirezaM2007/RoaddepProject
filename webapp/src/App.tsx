@@ -127,14 +127,41 @@ function BrandMark() {
   return <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#6384aa] bg-[#1f4e78] text-white">{failed ? <Icon name="file" size={26}/> : <img src={mark} alt="" className="size-full object-cover" onError={() => setFailed(true)}/>}</span>
 }
 
-function Metric({ label, value, icon, tone, detail }: { label: string; value: number; icon: IconName; tone: string; detail: string }) {
-  return <article className={`${panel} flex items-start justify-between gap-2 p-4 xl:p-5`}>
-    <div className="min-w-0">
+function AnimatedValue({ value }: { value: number }) {
+  const [shown, setShown] = useState(0)
+  useEffect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduced) { setShown(value); return }
+    let frame = 0
+    const started = performance.now()
+    const duration = 720
+    const animate = (now: number) => {
+      const progress = Math.min(1, (now - started) / duration)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      setShown(Math.round(value * eased))
+      if (progress < 1) frame = requestAnimationFrame(animate)
+    }
+    frame = requestAnimationFrame(animate)
+    return () => cancelAnimationFrame(frame)
+  }, [value])
+  return <>{nf.format(shown)}</>
+}
+
+function Metric({ label, value, icon, tone, detail, trend, index }: { label: string; value: number; icon: IconName; tone: string; detail: string; trend: number[]; index: number }) {
+  const max = Math.max(1, ...trend)
+  const points = trend.map((v, i) => `${i * 100 / Math.max(1, trend.length - 1)},${28 - v / max * 23}`).join(' ')
+  return <article className={`${panel} analytics-metric group flex items-start justify-between gap-2 p-4 xl:p-5`} style={{ animationDelay: `${index * 75}ms` }}>
+    <div className="relative z-[1] min-w-0">
       <h3 className="text-sm font-semibold text-muted dark:text-[#bac9df]">{label}</h3>
-      <p className="mt-1 text-[32px] leading-[1.15] font-extrabold tabular-nums">{nf.format(value)}</p>
+      <p className="mt-1 text-[32px] leading-[1.15] font-extrabold tabular-nums"><AnimatedValue value={value}/></p>
       <p className="mt-2 text-sm text-muted dark:text-[#bac9df]">{detail}</p>
     </div>
-    <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${tone}`}><Icon name={icon} size={22}/></span>
+    <div className="relative z-[1] flex shrink-0 flex-col items-end gap-3">
+      <span className={`grid size-11 place-items-center rounded-xl transition-transform duration-300 group-hover:scale-110 ${tone}`}><Icon name={icon} size={22}/></span>
+      <svg aria-hidden="true" viewBox="0 0 100 32" className="h-7 w-[76px] overflow-visible opacity-65">
+        <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-brand analytics-sparkline"/>
+      </svg>
+    </div>
   </article>
 }
 
@@ -149,13 +176,13 @@ function Trend({ reports, range, onRange }: { reports: Report[]; range: number; 
     const [px, py] = points[i - 1]!
     return `C${(px! + x!) / 2} ${py},${(px! + x!) / 2} ${y},${x} ${y}`
   }).join(' ')
-  return <section className={`${panel} min-w-0 p-4 sm:p-5`}>
+  return <section className={`${panel} analytics-panel min-w-0 p-4 sm:p-5`}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="text-lg font-extrabold">روند ثبت گزارش‌ها</h2><p className="mt-0.5 text-sm text-muted dark:text-[#bac9df]">تعداد گزارش‌های ثبت‌شده به تفکیک روز</p></div>
       <label className="relative">
         <span className="sr-only">بازه زمانی نمودار</span>
         <select className={`${secondary} appearance-none ps-3 pe-9`} value={range} onChange={e => onRange(Number(e.target.value))}>
-          <option value={7}>۷ روز اخیر</option><option value={14}>۱۴ روز اخیر</option>
+          <option value={7}>۷ روز اخیر</option><option value={30}>۳۰ روز اخیر</option><option value={90}>۳ ماه اخیر</option>
         </select>
         <span className="pointer-events-none absolute end-3 top-3.5"><Icon name="chevron" size={16}/></span>
       </label>
@@ -165,11 +192,11 @@ function Trend({ reports, range, onRange }: { reports: Report[]; range: number; 
         <div aria-hidden="true" className="relative w-6 shrink-0 text-right text-xs text-muted dark:text-[#bac9df]">
           {[4, 3, 2, 1, 0].map(n => <span key={n} className="absolute right-0 -translate-y-1/2" style={{ top: `${yAt(n * step) / 1.72}%` }}>{nf.format(n * step)}</span>)}
         </div>
-        <svg role="img" aria-label={days.map((day, i) => `${dateFormat.format(day)}: ${nf.format(values[i]!)} گزارش`).join('، ')} className="min-w-0 flex-1 overflow-visible" viewBox="0 0 580 172" preserveAspectRatio="none">
+        <svg role="img" aria-label={days.map((day, i) => `${dateFormat.format(day)}: ${nf.format(values[i]!)} گزارش`).join('، ')} className="analytics-trend min-w-0 flex-1 overflow-visible" viewBox="0 0 580 172" preserveAspectRatio="none">
           <defs><linearGradient id="trend-fill" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#4c81e8" stopOpacity=".27"/><stop offset="1" stopColor="#4c81e8" stopOpacity=".02"/></linearGradient></defs>
           {[4, 3, 2, 1, 0].map(n => <line key={n} x1="0" x2="580" y1={yAt(n * step)} y2={yAt(n * step)} className="stroke-[#dee7f4] dark:stroke-[#34506e]" strokeDasharray={n ? '4 4' : undefined} vectorEffect="non-scaling-stroke"/>)}
           <path d={`${line} L562 154 H18 Z`} fill="url(#trend-fill)"/>
-          <path d={line} fill="none" stroke="#4b7ce2" strokeWidth="2.7" vectorEffect="non-scaling-stroke"/>
+          <path className="analytics-trend-line" d={line} fill="none" stroke="#4b7ce2" strokeWidth="2.7" vectorEffect="non-scaling-stroke"/>
           {points.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={range === 7 ? 4 : 2.8} fill="#fff" stroke="#3c70da" strokeWidth="2" vectorEffect="non-scaling-stroke"><title>{nf.format(values[i]!)}</title></circle>)}
         </svg>
       </div>
@@ -181,17 +208,24 @@ function Trend({ reports, range, onRange }: { reports: Report[]; range: number; 
 }
 
 function Breakdown({ counts, total, onSelect }: { counts: Record<Status, number>; total: number; onSelect: (status: Status) => void }) {
+  const [active, setActive] = useState<Status | null>(null)
   let offset = 0
   const segments = statusKeys.map(status => { const start = offset; offset += total ? counts[status] * 100 / total : 0; return { status, start, end: offset } })
-  return <section className={`${panel} p-4 sm:p-5`}>
+  const activeCount = active ? counts[active] : total
+  const activePercent = active && total ? Math.round(counts[active] * 100 / total) : 100
+  return <section className={`${panel} analytics-panel p-4 sm:p-5`}>
     <h2 className="text-lg font-extrabold">وضعیت گزارش‌ها</h2>
-    <p className="mt-0.5 text-sm text-muted dark:text-[#bac9df]">توزیع گزارش‌ها بر اساس وضعیت</p>
+    <p className="mt-0.5 text-sm text-muted dark:text-[#bac9df]">برای مشاهده جزئیات، نشانگر را روی هر وضعیت ببرید</p>
     <div className="mt-6 flex min-h-[156px] flex-wrap items-center justify-center gap-4 xl:flex-nowrap xl:gap-5">
-      <div className="grid size-[138px] shrink-0 place-items-center rounded-full" style={{ background: total ? `conic-gradient(${segments.map(({ status, start, end }) => `${statuses[status].color} ${start}% ${end}%`).join(',')})` : '#e2e9f2' }}>
-        <div className="grid size-[108px] content-center rounded-full bg-white text-center dark:bg-[#14253d]"><strong className="text-[30px] leading-tight">{nf.format(total)}</strong><span className="text-sm text-muted dark:text-[#bac9df]">کل گزارش‌ها</span></div>
+      <div className="analytics-donut grid size-[148px] shrink-0 place-items-center rounded-full" style={{ background: total ? `conic-gradient(${segments.map(({ status, start, end }) => `${statuses[status].color} ${start}% ${end}%`).join(',')})` : '#e2e9f2' }}>
+        <div className="grid size-[112px] content-center rounded-full bg-white text-center dark:bg-[#14253d]">
+          <strong className="text-[29px] leading-tight tabular-nums">{nf.format(activeCount)}</strong>
+          <span className="text-xs font-semibold text-muted dark:text-[#bac9df]">{active ? statuses[active].label : 'کل گزارش‌ها'}</span>
+          {active && <span className="mt-0.5 text-xs font-bold text-brand">{nf.format(activePercent)}٪</span>}
+        </div>
       </div>
       <div className="min-w-[136px] flex-1">
-        {statusKeys.map(status => <button key={status} type="button" onClick={() => onSelect(status)} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-1 text-start text-sm hover:bg-[#eef4ff] dark:hover:bg-[#203652]">
+        {statusKeys.map(status => <button key={status} type="button" onMouseEnter={() => setActive(status)} onMouseLeave={() => setActive(null)} onFocus={() => setActive(status)} onBlur={() => setActive(null)} onClick={() => onSelect(status)} aria-label={`${statuses[status].label}: ${nf.format(counts[status])} گزارش؛ مشاهده فهرست`} className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-start text-sm transition-colors hover:bg-[#eef4ff] focus-visible:bg-[#eef4ff] dark:hover:bg-[#203652] dark:focus-visible:bg-[#203652] ${active === status ? 'font-bold text-brand' : ''}`}>
           <span className={`size-2.5 shrink-0 rounded-full ${statuses[status].dot}`}/><span className="flex-1">{statuses[status].label}</span><strong>{nf.format(counts[status])}</strong>
         </button>)}
       </div>
@@ -299,11 +333,13 @@ export default function App({ account }: { account?: ReactNode } = {}) {
     else window.location.hash = `#/${to}`
   }
 
-  const metrics: { label: string; value: number; icon: IconName; tone: string; detail: string }[] = [
-    { label: 'کل گزارش‌ها', value: reports.length, icon: 'file', tone: 'bg-[#eaf1ff] text-[#2459b9]', detail: isAdmin ? 'گزارش در سامانه' : 'گزارش‌های شما' },
-    { label: 'گزارش‌های تأیید شده', value: counts.approved, icon: 'check', tone: 'bg-[#e5f7ef] text-[#10654f]', detail: 'بررسی تکمیل شده' },
-    { label: 'در انتظار بررسی', value: counts.review, icon: 'clock', tone: 'bg-[#fff3d8] text-[#805008]', detail: 'نیازمند پیگیری' },
-    { label: 'نیازمند اصلاح', value: counts.rejected, icon: 'edit', tone: 'bg-[#fdeceb] text-[#8f1f19]', detail: 'برگشت‌خورده برای اصلاح' },
+  const sparkDays = Array.from({ length: 7 }, (_, i) => daysAgo(6 - i))
+  const spark = (status?: Status) => sparkDays.map(day => reports.filter(report => report.date === dateKey(day) && (!status || report.status === status)).length)
+  const metrics = [
+    { label: 'کل گزارش‌ها', value: reports.length, icon: 'file' as IconName, tone: 'bg-[#eaf1ff] text-[#2459b9]', detail: isAdmin ? 'گزارش در سامانه' : 'گزارش‌های شما', trend: spark() },
+    { label: 'گزارش‌های تأیید شده', value: counts.approved, icon: 'check' as IconName, tone: 'bg-[#e5f7ef] text-[#10654f]', detail: 'بررسی تکمیل شده', trend: spark('approved') },
+    { label: 'در انتظار بررسی', value: counts.review, icon: 'clock' as IconName, tone: 'bg-[#fff3d8] text-[#805008]', detail: 'نیازمند پیگیری', trend: spark('review') },
+    { label: 'نیازمند اصلاح', value: counts.rejected, icon: 'edit' as IconName, tone: 'bg-[#fdeceb] text-[#8f1f19]', detail: 'برگشت‌خورده برای اصلاح', trend: spark('rejected') },
   ]
   return (
     <div dir="rtl" lang="fa" data-theme={dark ? 'dark' : 'light'} className="dashboard-shell min-h-screen bg-canvas text-ink dark:bg-[#0d192b] dark:text-[#eaf1ff]">
@@ -347,7 +383,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
           </div>}
           {view !== 'reports' && <>
             <section aria-label="خلاصه گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
-              {metrics.map(metric => <Metric key={metric.label} {...metric}/>)}
+              {metrics.map((metric, index) => <Metric key={metric.label} {...metric} index={index}/>)}
             </section>
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(325px,1fr)]">
               <Trend reports={reports} range={range} onRange={setRange}/>
