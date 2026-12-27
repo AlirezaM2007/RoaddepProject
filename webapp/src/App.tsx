@@ -310,7 +310,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
           {exportError && <p role="alert" className="rounded-xl border border-[#f2c4c0] bg-[#fdeceb] px-4 py-2 text-sm font-bold text-[#8f1f19]">{exportError}</p>}
           {view === 'new' ? <ReportForm onSaved={load} goReports={() => navigate('reports')}/> : view === 'users' ? <UsersPage/> : view === 'contracts' ? <ContractsPage/> : <>
           {view === 'overview' ? <section className="overview-hero-formal relative isolate overflow-hidden rounded-[18px] border border-white/10 px-5 py-5 text-white shadow-[0_14px_34px_rgba(15,41,74,.22)] sm:px-7">
-            <div className="relative z-[1] flex flex-wrap items-center justify-between gap-5">
+            <div className="relative z-[1] grid w-full grid-cols-1 items-center gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(280px,36%)] sm:gap-6">
               <div className="min-w-0">
                 <p className="inline-flex items-center gap-2 text-xs font-bold text-[#c8dcfb]"><span className="size-2 rounded-full bg-[#55d6a5] shadow-[0_0_0_4px_rgba(85,214,165,.13)]"/>سامانه جامع نظارت کارگاهی <span className="text-white/40">/</span> نمای مدیریتی</p>
                 <h1 className="mt-2 text-[23px] leading-tight font-black sm:text-[29px]">پایش روزانه گزارش‌ها و وضعیت کارگاه‌ها</h1>
@@ -320,7 +320,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
                   {user.role !== 'supervisor' && <button type="button" disabled={exporting} onClick={() => void exportExcel()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 bg-white/5 px-4 text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-60"><Icon name="download" size={17}/>{exporting ? 'در حال آماده‌سازی…' : 'دریافت خروجی اکسل'}</button>}
                 </div>
               </div>
-              <div className="grid min-w-[250px] flex-none grid-cols-3 divide-x divide-x-reverse divide-white/15 rounded-xl border border-white/15 bg-white/[0.07] px-2 py-3 backdrop-blur-sm sm:mr-auto sm:w-[min(470px,36%)]">
+              <div className="grid w-full min-w-0 grid-cols-3 divide-x divide-x-reverse divide-white/15 rounded-xl border border-white/15 bg-white/[0.07] px-2 py-3 backdrop-blur-sm sm:max-w-[470px]">
                 <div className="px-2 text-center"><p className="text-[11px] text-[#c5d8f3]">گزارش امروز</p><strong className="mt-1 block text-2xl font-black tabular-nums">{nf.format(todayReports.length)}</strong><span className="text-[10px] text-[#c5d8f3]">مورد ثبت‌شده</span></div>
                 <div className="px-2 text-center"><p className="text-[11px] text-[#c5d8f3]">در انتظار بررسی</p><strong className="mt-1 block text-2xl font-black tabular-nums">{nf.format(counts.review)}</strong><span className="text-[10px] text-[#c5d8f3]">مورد باز</span></div>
                 <div className="px-2 text-center"><p className="text-[11px] text-[#c5d8f3]">گزارش این ماه</p><strong className="mt-1 block text-2xl font-black tabular-nums">{nf.format(monthReports.length)}</strong><span className="text-[10px] text-[#c5d8f3]">مورد ثبت‌شده</span></div>
