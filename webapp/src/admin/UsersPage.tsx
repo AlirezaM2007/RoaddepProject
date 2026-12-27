@@ -340,6 +340,16 @@ export default function UsersPage() {
       {notice && <Alert tone="success">{notice}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
       {editing === 'new' && <section className={panel}><PersonForm admins={admins} done={finished} cancel={() => setEditing(null)}/></section>}
+      {isHost && editing !== null && editing !== 'new' && (() => {
+        const person = people?.find(p => p.username === editing)
+        return person ? <section className={panel}>
+          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 dark:border-[#294058]">
+            <h2 className="font-extrabold">ویرایش مشخصات کاربر: {person.name}</h2>
+            <button type="button" className={secondary} onClick={() => setEditing(null)}>بستن</button>
+          </div>
+          <PersonForm key={person.username} initial={person} admins={admins} done={finished} cancel={() => setEditing(null)}/>
+        </section> : null
+      })()}
       {people === null && !error && <div className={`flex items-center justify-center gap-2 py-12 text-sm ${muted}`}><Spinner/>در حال بارگیری…</div>}
 
       {people !== null && isHost && <SupervisionTree admins={admins} supervisors={supervisors} reports={reports} contracts={contracts} onEdit={person => { setNotice(''); setEditing(person.username); window.scrollTo({ top: 0, behavior: 'smooth' }) }}/>}
