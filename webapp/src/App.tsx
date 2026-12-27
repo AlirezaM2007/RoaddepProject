@@ -157,7 +157,7 @@ function Trend({ reports, range, onRange }: { reports: Report[]; range: number; 
 function Breakdown({ counts, total, onSelect }: { counts: Record<Status, number>; total: number; onSelect: (status: Status) => void }) {
   let offset = 0
   const segments = statusKeys.map(status => { const start = offset; offset += total ? counts[status] * 100 / total : 0; return { status, start, end: offset } })
-  return <section className={`${panel} p-4 sm:p-5`}>
+  return <section className={`${panel} flex h-full min-h-[300px] flex-col justify-center p-4 sm:p-5`}>
     <h2 className="text-lg font-extrabold">وضعیت گزارش‌ها</h2>
     <p className="mt-0.5 text-sm text-muted dark:text-[#bac9df]">توزیع گزارش‌ها بر اساس وضعیت</p>
     <div className="mt-6 flex min-h-[156px] flex-wrap items-center justify-center gap-4 xl:flex-nowrap xl:gap-5">
@@ -337,7 +337,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
               {metrics.map(metric => <Metric key={metric.label} {...metric}/>)}
             </section>
             {view === 'overview' ? <>
-              <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
+              <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
                 <section className={`${panel} min-w-0 overflow-hidden`}>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3.5 dark:border-[#294058] sm:px-5">
                     <div><h2 className="text-lg font-extrabold">آخرین گزارش‌های ثبت‌شده</h2><p className="mt-0.5 text-sm text-muted dark:text-[#bac9df]">گزارش‌های اخیر برای پیگیری سریع</p></div>
