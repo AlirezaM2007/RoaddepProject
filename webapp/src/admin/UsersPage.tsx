@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent } from 'react'
 import { ApiError } from '../auth/api'
 import { useSessionUser } from '../auth/AuthContext'
 import { Alert, Icon, Spinner, roleBadge, roleLabel } from '../auth/ui'
@@ -162,7 +162,6 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
   const [filter, setFilter] = useState<TreeFilter>('all')
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(admins.map(a => a.username)))
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [showAll, setShowAll] = useState(false)
 
   const nodes = useMemo(() => {
     const enriched = (person: Person): TreePerson => {
