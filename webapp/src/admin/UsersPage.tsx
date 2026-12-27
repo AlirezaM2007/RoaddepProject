@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { ApiError } from '../auth/api'
 import { useSessionUser } from '../auth/AuthContext'
 import { Alert, Icon, Spinner, roleBadge, roleLabel } from '../auth/ui'
 import { inputStyle, muted, panel, primary, secondary } from '../reports/styles'
 import { normalizeNationalCode, toEn, validPhone } from '../auth/validators'
 import { adminApi } from './api'
-import type { Person, PersonInput } from './api'
+import type { ContractRow, Person, PersonInput } from './api'
+import { reportsApi } from '../reports/api'
+import type { ApiReport } from '../reports/api'
 
 const errorOf = (e: unknown, fallback: string) => e instanceof ApiError ? e.message : fallback
 
@@ -23,7 +25,7 @@ function PersonForm({ initial, admins, done, cancel }: { initial?: Person; admin
   const [error, setError] = useState('')
   const set = (key: keyof FormState, value: string) => setF(old => ({ ...old, [key]: value }))
   const label = 'grid gap-1.5 text-sm font-semibold'
-  const identity = editing && initial.username === initial.national_code   // the national code is his username: it cannot change
+  const identity = editing && initial.username === initial.national_code
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -50,7 +52,7 @@ function PersonForm({ initial, admins, done, cancel }: { initial?: Person; admin
     <form onSubmit={submit} noValidate className="grid gap-4 p-4 sm:p-5" aria-label={editing ? 'ویرایش کاربر' : 'افزودن کاربر'}>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className={label}>نقش
-          <select className={inputStyle} value={f.role} onChange={e => set('role', e.target.value)}>
+          <select className={inputStyle} value={f.role} onChange={e => set('role', e.target.value as FormState['role'])}>
             <option value="approver">ناظر عالی (بررسی و تأیید گزارش‌ها)</option>
             <option value="supervisor">ناظر مقیم (ثبت گزارش)</option>
           </select>
@@ -96,17 +98,210 @@ function Details({ person, showPrivate }: { person: Person; showPrivate: boolean
   </dl>
 }
 
+type TreePerson = Person & { children: Person[]; reports: ApiReport[]; contractInfo: ContractRow[]; todayCount: number; monthCount: number; pendingCount: number; lastActivity: string }
+type TreeFilter = 'all' | 'reported' | 'missing' | 'unassigned'
+
+const localDay = (value: string) => {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+const todayKey = () => localDay(new Date().toISOString())
+const monthKey = () => todayKey().slice(0, 7)
+const normalize = (value: string) => value.toLocaleLowerCase('fa').replace(/[\u200c\s]/g, '')
+
+function Stat({ label, value, hint }: { label: string; value: number; hint: string }) {
+  return <div className={`${panel} min-w-0 p-3 sm:p-4`}>
+    <p className={`text-xs font-semibold ${muted}`}>{label}</p>
+    <p className="mt-1 text-2xl font-extrabold tabular-nums">{value.toLocaleString('fa-IR')}</p>
+    <p className={`mt-1 text-[11px] ${muted}`}>{hint}</p>
+  </div>
+}
+
+function TreeNode({ node, level, expanded, onToggle, selected, onSelect, query }: {
+  node: TreePerson; level: number; expanded: Set<string>; onToggle: (id: string) => void; selected: string | null; onSelect: (person: TreePerson) => void; query: string
+}) {
+  const open = expanded.has(node.username) || Boolean(query && node.children.length)
+  const hasChildren = node.children.length > 0
+  const reported = node.todayCount > 0
+  const isOrphan = node.role === 'supervisor' && !node.admin
+  return <li className="relative">
+    <div className="flex items-stretch gap-2">
+      {level > 0 && <span aria-hidden="true" className="absolute -right-4 top-6 h-px w-4 bg-[#cbd5e1] dark:bg-[#38516a]"/>}
+      <button type="button" onClick={() => onSelect(node)} aria-pressed={selected === node.username}
+        className={`group flex min-h-[76px] min-w-0 flex-1 items-center gap-3 rounded-xl border px-3 py-3 text-start transition-colors ${selected === node.username ? 'border-brand bg-[#f1f6ff] shadow-sm dark:bg-[#1b3554]' : 'border-line bg-white hover:border-[#a9bfdc] hover:bg-[#f8faff] dark:border-[#294058] dark:bg-[#14253d] dark:hover:bg-[#192e49]'}`}>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#eaf1ff] text-sm font-extrabold text-[#2459b9] dark:bg-[#203b60] dark:text-[#b9d2ff]">{node.name.trim().charAt(0) || '?'}</span>
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-2"><strong className="truncate text-sm">{node.name}</strong><span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${roleBadge[node.role]}`}>{roleLabel[node.role]}</span></span>
+          <span className={`mt-1 block truncate text-xs ${muted}`}>{node.role === 'supervisor' ? (node.contractInfo.map(c => c.hoza || c.axes.join('، ')).filter(Boolean).slice(0, 2).join(' · ') || 'حوزه ثبت نشده') : `${node.children.length.toLocaleString('fa-IR')} ناظر مقیم زیرمجموعه`}</span>
+          <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted dark:text-[#bac9df]">
+            <span>{node.reports.length.toLocaleString('fa-IR')} گزارش</span>
+            <span>{node.pendingCount.toLocaleString('fa-IR')} در انتظار</span>
+            {node.lastActivity && <span>آخرین فعالیت: {node.lastActivity}</span>}
+          </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          {node.role === 'supervisor' && <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${isOrphan ? 'bg-[#fff3d8] text-[#805008] dark:bg-[#49391d] dark:text-[#ffd58a]' : reported ? 'bg-[#e4f7ef] text-[#11604e] dark:bg-[#173e38] dark:text-[#8be0c2]' : 'bg-[#fff3d8] text-[#805008] dark:bg-[#49391d] dark:text-[#ffd58a]'}`}>{isOrphan ? 'بدون ناظر عالی' : reported ? `گزارش امروز: ${node.todayCount}` : 'بدون گزارش امروز'}</span>}
+          {node.role === 'supervisor' && <span className={`size-2 rounded-full ${isOrphan ? 'bg-slate-400' : reported ? 'bg-emerald-500' : 'bg-amber-500'}`}/>}
+        </span>
+      </button>
+      {hasChildren && <button type="button" onClick={() => onToggle(node.username)} aria-label={open ? 'بستن زیرمجموعه‌ها' : 'باز کردن زیرمجموعه‌ها'} aria-expanded={open}
+        className="grid size-10 shrink-0 self-center place-items-center rounded-lg border border-line bg-white text-muted hover:bg-[#edf3fd] dark:border-[#38516a] dark:bg-[#172b46] dark:text-[#d4e0f2]">
+        <span className={`transition-transform ${open ? 'rotate-180' : ''}`}><Icon name="chevron" size={17}/></span>
+      </button>}
+    </div>
+    {hasChildren && open && <ul className="relative me-5 mt-2 space-y-2 border-r border-[#cbd5e1] pe-5 dark:border-[#38516a]">{node.children.map(child =>
+      <TreeNode key={child.username} node={child} level={level + 1} expanded={expanded} onToggle={onToggle} selected={selected} onSelect={onSelect} query={query}/>
+    )}</ul>}
+  </li>
+}
+
+function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
+  admins: Person[]; supervisors: Person[]; reports: ApiReport[]; contracts: ContractRow[]; onEdit: (person: Person) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<TreeFilter>('all')
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(admins.map(a => a.username)))
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [showAll, setShowAll] = useState(false)
+
+  const nodes = useMemo(() => {
+    const enriched = (person: Person): TreePerson => {
+      const personReports = reports.filter(r => r.supervisor === person.username || r.supervisor === person.name)
+      const reportDates = personReports.map(r => r.created).filter(Boolean).sort()
+      return {
+        ...person, children: [], reports: personReports,
+        contractInfo: contracts.filter(c => c.supervisor === person.username),
+        todayCount: personReports.filter(r => localDay(r.created) === todayKey()).length,
+        monthCount: personReports.filter(r => localDay(r.created).slice(0, 7) === monthKey()).length,
+        pendingCount: personReports.filter(r => r.status === 'pending').length,
+        lastActivity: reportDates.length ? new Date(reportDates[reportDates.length - 1]!).toLocaleString('fa-IR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
+      }
+    }
+    const adminNodes = admins.map(a => ({ ...enriched(a), children: supervisors.filter(s => s.admin === a.username).map(enriched) }))
+    const orphans = supervisors.filter(s => !s.admin || !admins.some(a => a.username === s.admin)).map(enriched)
+    return [...adminNodes, ...orphans]
+  }, [admins, supervisors, reports, contracts])
+
+  const filtered = useMemo(() => {
+    const q = normalize(query.trim())
+    const visit = (items: TreePerson[]): TreePerson[] => items.flatMap(node => {
+      const children = visit(node.children)
+      const searchable = normalize([node.name, node.username, node.admin_name, ...node.contracts, ...node.contractInfo.map(c => [c.hoza, ...c.axes].join(' '))].join(' '))
+      const matchText = !q || searchable.includes(q)
+      const isOrphan = node.role === 'supervisor' && (!node.admin || !admins.some(a => a.username === node.admin))
+      const matchFilter = filter === 'all' || (filter === 'reported' && node.todayCount > 0) || (filter === 'missing' && node.role === 'supervisor' && node.todayCount === 0) || (filter === 'unassigned' && isOrphan)
+      return (matchText && matchFilter) || children.length ? [{ ...node, children }] : []
+    })
+    return visit(nodes)
+  }, [nodes, query, filter, admins])
+
+  const allIds = useMemo(() => {
+    const ids = new Set<string>()
+    const walk = (items: TreePerson[]) => items.forEach(n => { if (n.children.length) { ids.add(n.username); walk(n.children) } })
+    walk(nodes); return ids
+  }, [nodes])
+  const visibleUsers = [ ...admins, ...supervisors ]
+  const selected = visibleUsers.find(p => p.username === selectedId)
+  const selectedNode = nodes.flatMap(n => [n, ...n.children]).find(n => n.username === selectedId)
+  const totalReports = reports.length
+  const todayReports = reports.filter(r => localDay(r.created) === todayKey()).length
+  const noReport = supervisors.filter(s => !reports.some(r => (r.supervisor === s.username || r.supervisor === s.name) && localDay(r.created) === todayKey())).length
+
+  const toggle = (id: string) => setExpanded(old => { const next = new Set(old); next.has(id) ? next.delete(id) : next.add(id); return next })
+  const expandAll = () => setExpanded(new Set(allIds))
+  const collapseAll = () => setExpanded(new Set())
+  const setQuickFilter = (value: TreeFilter) => setFilter(value)
+
+  return <section className="space-y-4">
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <Stat label="ناظران عالی" value={admins.length} hint="مدیران حوزه‌های نظارت"/>
+      <Stat label="ناظران مقیم" value={supervisors.length} hint="همراه با افراد بدون ناظر"/>
+      <Stat label="گزارش‌های امروز" value={todayReports} hint="بر اساس زمان ثبت گزارش"/>
+      <Stat label="بدون گزارش امروز" value={noReport} hint="ناظر مقیم نیازمند پیگیری"/>
+    </div>
+
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className={`${panel} min-w-0 p-3 sm:p-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="font-extrabold">ساختار سلسله‌مراتب نظارت</h2><p className={`mt-1 text-xs ${muted}`}>برای دیدن جزئیات، روی نام کاربر بزنید؛ فلش، زیرمجموعه را باز و بسته می‌کند.</p></div>
+          <span className={`text-xs ${muted}`}>{visibleUsers.length.toLocaleString('fa-IR')} کاربر · {totalReports.toLocaleString('fa-IR')} گزارش دریافتی</span>
+        </div>
+        <div className="mt-4 grid gap-2">
+          <label className="relative block">
+            <span className="absolute inset-y-0 right-3 flex items-center text-muted"><Icon name="search" size={17}/></span>
+            <input className={`${inputStyle} pr-10`} value={query} onChange={e => setQuery(e.target.value)} placeholder="جست‌وجوی نام، نام کاربری، شهرستان یا محور..." aria-label="جست‌وجوی کاربران"/>
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            {([{ id: 'all', label: 'همه کاربران' }, { id: 'reported', label: 'گزارش امروز' }, { id: 'missing', label: 'بدون گزارش امروز' }, { id: 'unassigned', label: 'بدون ناظر عالی' }] as const).map(item =>
+              <button key={item.id} type="button" onClick={() => setQuickFilter(item.id)} className={`min-h-9 rounded-lg border px-3 text-xs font-bold transition-colors ${filter === item.id ? 'border-brand bg-brand text-white' : 'border-line bg-white text-muted hover:bg-[#edf3fd] dark:border-[#38516a] dark:bg-[#172b46] dark:text-[#d4e0f2]'}`}>{item.label}</button>
+            )}
+            <span className="flex-1"/>
+            <button type="button" className={secondary} onClick={expandAll}>باز کردن همه</button>
+            <button type="button" className={secondary} onClick={collapseAll}>بستن همه</button>
+          </div>
+        </div>
+        <div className="mt-4 space-y-3">
+          {filtered.length ? <ul className="space-y-3">{filtered.map(node =>
+            <TreeNode key={node.username} node={node} level={0} expanded={expanded} onToggle={toggle} selected={selectedId} onSelect={p => setSelectedId(p.username)} query={query.trim()}/>
+          )}</ul> : <div className="rounded-xl border border-dashed border-line px-4 py-10 text-center text-sm text-muted dark:border-[#38516a]">کاربری با این جست‌وجو یا فیلتر پیدا نشد.</div>}
+        </div>
+        <div className={`mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-3 text-[11px] ${muted} dark:border-[#294058]`}>
+          <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-emerald-500"/>گزارش ثبت‌شده امروز</span>
+          <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-amber-500"/>بدون گزارش امروز</span>
+          <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-slate-400"/>بدون ناظر عالی</span>
+        </div>
+      </div>
+
+      <aside className={`${panel} min-w-0 xl:sticky xl:top-24`}>
+        <div className="border-b border-line p-4 dark:border-[#294058]"><h2 className="font-extrabold">چیت‌شیت نظارت</h2><p className={`mt-1 text-xs ${muted}`}>خلاصه عملکرد و اطلاعات کاربر انتخاب‌شده</p></div>
+        {!selected || !selectedNode ? <div className={`p-5 text-sm leading-7 ${muted}`}>یک ناظر عالی یا ناظر مقیم را از درخت انتخاب کنید تا مشخصات، حوزه فعالیت و آمار گزارش‌های او اینجا نمایش داده شود.</div> : <div className="space-y-4 p-4">
+          <div className="flex items-center gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#eaf1ff] text-lg font-extrabold text-[#2459b9] dark:bg-[#203b60] dark:text-[#b9d2ff]">{selected.name.trim().charAt(0) || '?'}</span>
+            <div className="min-w-0 flex-1"><h3 className="truncate font-extrabold">{selected.name}</h3><span className={`mt-1 inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold ${roleBadge[selected.role]}`}>{roleLabel[selected.role]}</span></div>
+          </div>
+          <Details person={selected} showPrivate/>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl bg-[#f5f8fd] p-3 dark:bg-[#192e49]"><p className={`text-[11px] ${muted}`}>گزارش این ماه</p><p className="mt-1 text-xl font-extrabold">{selectedNode.monthCount.toLocaleString('fa-IR')}</p></div>
+            <div className="rounded-xl bg-[#f5f8fd] p-3 dark:bg-[#192e49]"><p className={`text-[11px] ${muted}`}>در انتظار بررسی</p><p className="mt-1 text-xl font-extrabold">{selectedNode.pendingCount.toLocaleString('fa-IR')}</p></div>
+          </div>
+          {selected.role === 'supervisor' && <div className="rounded-xl border border-line p-3 text-sm dark:border-[#38516a]">
+            <p className={muted}>ناظر عالی بالادست</p><p className="mt-1 font-bold">{selected.admin_name || admins.find(a => a.username === selected.admin)?.name || 'تعیین نشده'}</p>
+            <p className={`mt-3 ${muted}`}>حوزه / محور</p>
+            <p className="mt-1 font-semibold">{selectedNode.contractInfo.map(c => c.hoza || c.axes.join('، ')).filter(Boolean).join(' · ') || 'اطلاعات حوزه ثبت نشده'}</p>
+          </div>}
+          <div className="flex flex-wrap gap-2">
+            {selected.can_edit && <button type="button" className={`${primary} flex-1`} onClick={() => onEdit(selected)}><Icon name="edit" size={16}/>ویرایش مشخصات</button>}
+            <button type="button" className={`${secondary} flex-1`} onClick={() => setSelectedId(null)}>بستن جزئیات</button>
+          </div>
+          <p className={`text-[11px] leading-6 ${muted}`}>وضعیت فعال یا غیرفعال حساب در API فعلی ذخیره نمی‌شود؛ بنابراین این نما فقط وضعیت واقعی گزارش‌دهی را نشان می‌دهد و وضعیت حساب را حدس نمی‌زند.</p>
+        </div>}
+      </aside>
+    </div>
+  </section>
+}
+
 export default function UsersPage() {
   const me = useSessionUser()
   const isHost = me.role === 'host'
   const [people, setPeople] = useState<Person[] | null>(null)
+  const [reports, setReports] = useState<ApiReport[]>([])
+  const [contracts, setContracts] = useState<ContractRow[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [editing, setEditing] = useState<string | null>(null)   // a username, or 'new'
+  const [editing, setEditing] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    try { setPeople(await adminApi.people()); setError('') } catch (e) { setError(errorOf(e, 'دریافت فهرست ممکن نشد.')) }
-  }, [])
+    try {
+      const peopleResult = await adminApi.people()
+      setPeople(peopleResult)
+      if (isHost) {
+        const [reportResult, contractResult] = await Promise.all([reportsApi.list('all'), adminApi.contracts()])
+        setReports(reportResult)
+        setContracts(contractResult)
+      }
+      setError('')
+    } catch (e) { setError(errorOf(e, 'دریافت اطلاعات ممکن نشد.')) }
+  }, [isHost])
   useEffect(() => { void load() }, [load])
 
   const finished = (message: string) => { setEditing(null); setNotice(message); void load() }
@@ -131,13 +326,16 @@ export default function UsersPage() {
     </li>)
 
   return (
-    <div className="mx-auto max-w-[980px] space-y-5">
+    <div className="mx-auto max-w-[1450px] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold">{isHost ? 'ناظران عالی و ناظران مقیم' : 'ناظران مقیم من'}</h1>
-          <p className={`mt-1 text-sm ${muted}`}>{isHost ? 'مشخصات هر ناظر عالی را وارد کنید و ناظران مقیم را زیر نظر او قرار دهید.' : 'ناظران مقیمی که گزارش‌هایشان را شما بررسی می‌کنید.'}</p>
+          <h1 className="text-2xl font-extrabold">{isHost ? 'مرکز نظارت کاربران' : 'ناظران مقیم من'}</h1>
+          <p className={`mt-1 text-sm ${muted}`}>{isHost ? 'نمای یکپارچه ساختار ناظران، حوزه‌های فعالیت و عملکرد گزارش‌دهی.' : 'ناظران مقیمی که گزارش‌هایشان را شما بررسی می‌کنید.'}</p>
         </div>
-        {isHost && editing !== 'new' && <button type="button" className={primary} onClick={() => { setNotice(''); setEditing('new') }}><Icon name="plus" size={18}/>افزودن کاربر</button>}
+        <div className="flex flex-wrap gap-2">
+          {isHost && <button type="button" className={secondary} onClick={() => void load()}><Icon name="refresh" size={17}/>به‌روزرسانی</button>}
+          {isHost && editing !== 'new' && <button type="button" className={primary} onClick={() => { setNotice(''); setEditing('new') }}><Icon name="plus" size={18}/>افزودن کاربر</button>}
+        </div>
       </div>
 
       {notice && <Alert tone="success">{notice}</Alert>}
@@ -145,32 +343,15 @@ export default function UsersPage() {
       {editing === 'new' && <section className={panel}><PersonForm admins={admins} done={finished} cancel={() => setEditing(null)}/></section>}
       {people === null && !error && <div className={`flex items-center justify-center gap-2 py-12 text-sm ${muted}`}><Spinner/>در حال بارگیری…</div>}
 
-      {people !== null && isHost && <>
-        <h2 className={`px-1 text-sm font-bold ${muted}`}>ناظران عالی</h2>
-        {admins.length === 0 && <p className={`${panel} p-6 text-center text-sm ${muted}`}>هنوز ناظر عالی ثبت نشده است. با «افزودن کاربر» شروع کنید.</p>}
-        <ul className="space-y-4">
-          {admins.map(admin => {
-            const mine = supervisors.filter(s => s.admin === admin.username)
-            return <li key={admin.username} className="space-y-3">
-              <ul>{card(admin)}</ul>
-              {editing !== admin.username && <ul className="space-y-2 pe-4 ps-4 sm:ps-12">
-                {mine.length === 0 && <li className={`text-sm ${muted}`}>ناظر مقیمی زیر نظر او نیست.</li>}
-                {mine.map(s => card(s, true))}
-              </ul>}
-            </li>
-          })}
+      {people !== null && isHost && <SupervisionTree admins={admins} supervisors={supervisors} reports={reports} contracts={contracts} onEdit={person => { setNotice(''); setEditing(person.username); window.scrollTo({ top: 0, behavior: 'smooth' }) }}/>}
+      {people !== null && !isHost && <>
+        <h2 className={`px-1 text-sm font-bold ${muted}`}>ناظران مقیم</h2>
+        <ul className="space-y-3">
+          {supervisors.length === 0 && <li className={`${panel} p-6 text-center text-sm ${muted}`}>ناظر مقیمی به شما اختصاص داده نشده است.</li>}
+          {supervisors.map(s => card(s))}
         </ul>
-        {orphans.length > 0 && <>
-          <h2 className={`px-1 text-sm font-bold ${muted}`}>ناظران مقیم بدون ناظر عالی</h2>
-          <Alert tone="warning">این افراد تا تعیین ناظر عالی و قرارداد نمی‌توانند گزارش ثبت کنند.</Alert>
-          <ul className="space-y-3">{orphans.map(s => card(s))}</ul>
-        </>}
       </>}
-
-      {people !== null && !isHost && <ul className="space-y-3">
-        {supervisors.length === 0 && <li className={`${panel} p-6 text-center text-sm ${muted}`}>ناظر مقیمی به شما اختصاص داده نشده است.</li>}
-        {supervisors.map(s => card(s))}
-      </ul>}
+      {people !== null && isHost && editing === null && orphans.length > 0 && <p className="text-xs text-muted dark:text-[#bac9df]">{orphans.length.toLocaleString('fa-IR')} ناظر مقیم بدون ناظر عالی در شاخه مستقل نمایش داده شده‌اند.</p>}
     </div>
   )
 }
