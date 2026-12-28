@@ -12,17 +12,20 @@ import type { ApiReport } from '../reports/api'
 
 const errorOf = (e: unknown, fallback: string) => e instanceof ApiError ? e.message : fallback
 
-type FormState = { password: string; full_name: string; role: 'supervisor' | 'approver'; phone: string; national_code: string; note: string; admin: string }
-const blank: FormState = { password: '', full_name: '', role: 'approver', phone: '', national_code: '', note: '', admin: '' }
+type FormState = { password: string; full_name: string; role: 'supervisor' | 'approver'; phone: string; national_code: string; note: string; admin: string; consultant_id: string }
+const blank: FormState = { password: '', full_name: '', role: 'approver', phone: '', national_code: '', note: '', admin: '', consultant_id: '' }
 
 // the form for a new person, or for editing one (host only)
 function PersonForm({ initial, admins, done, cancel }: { initial?: Person; admins: Person[]; done: (message: string) => void; cancel: () => void }) {
   const editing = initial !== undefined
   const [f, setF] = useState<FormState>(initial
-    ? { password: '', full_name: initial.name, role: initial.role === 'approver' ? 'approver' : 'supervisor', phone: initial.phone, national_code: initial.national_code ?? '', note: initial.note ?? '', admin: initial.admin ?? '' }
+    ? { password: '', full_name: initial.name, role: initial.role === 'approver' ? 'approver' : 'supervisor', phone: initial.phone, national_code: initial.national_code ?? '', note: initial.note ?? '', admin: initial.admin ?? '', consultant_id: initial.consultant_id ?? '' }
     : blank)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [consultants, setConsultants] = useState<import('./api').Consultant[]>([])
+  const [newConsultantName, setNewConsultantName] = useState('')
+  useEffect(() => { void adminApi.consultants().then(setConsultants).catch(() => setConsultants([])) }, [])
   const set = (key: keyof FormState, value: string) => setF(old => ({ ...old, [key]: value }))
   const label = 'grid gap-1.5 text-sm font-semibold'
   const identity = editing && initial.username === initial.national_code
@@ -38,11 +41,14 @@ function PersonForm({ initial, admins, done, cancel }: { initial?: Person; admin
     const body: PersonInput = { full_name: f.full_name.trim(), role: f.role, phone: toEn(f.phone).trim(), national_code: toEn(f.national_code).trim(), note: f.note, admin: f.role === 'supervisor' ? f.admin : '' }
     try {
       if (editing) {
+        if (initial.role === 'supervisor' && f.role !== 'supervisor') await adminApi.assignConsultant(initial.username, '')
         const response = await adminApi.updatePerson(initial.username, { ...body, ...(f.password ? { password: f.password } : {}) })
         const unassigned = response.data?.unassigned ?? 0
+        if (f.role === 'supervisor') await adminApi.assignConsultant(initial.username, f.consultant_id)
         done(unassigned > 0 ? `ذخیره شد. ${unassigned} ناظر مقیم بدون ناظر عالی ماندند؛ برایشان ناظر عالی تعیین کنید.` : 'تغییرات ذخیره شد.')
       } else {
         await adminApi.createPerson({ ...body, password: f.password })
+        if (f.role === 'supervisor') await adminApi.assignConsultant(toEn(f.national_code).trim(), f.consultant_id)
         done('کاربر ساخته شد.')
       }
     } catch (err) { setError(errorOf(err, 'ذخیره نشد.')); setBusy(false) }
@@ -75,6 +81,25 @@ function PersonForm({ initial, admins, done, cancel }: { initial?: Person; admin
         </label>
         <label className={label}>توضیحات<input className={inputStyle} value={f.note} maxLength={500} onChange={e => set('note', e.target.value)}/></label>
       </div>
+      {f.role === 'supervisor' && <section className="grid gap-3 rounded-xl border border-line bg-[#f8faff] p-3 dark:border-[#294058] dark:bg-[#172b46]">
+        <div><h3 className="text-sm font-extrabold">مشاور پروژه</h3><p className="mt-1 text-xs text-muted dark:text-[#bac9df]">مشاور انتخاب‌شده به این ناظر مقیم متصل می‌شود و در تعیین قرارداد قابل استفاده است.</p></div>
+        <label className={label}>انتخاب مشاور ثبت‌شده
+          <select className={inputStyle} value={f.consultant_id} onChange={e => set('consultant_id', e.target.value)}>
+            <option value="">بدون مشاور</option>
+            {consultants.map(c => <option key={c.id} value={c.id}>{c.name}{c.manager ? ' — ' + c.manager : ''}</option>)}
+          </select>
+        </label>
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto]"><input className={inputStyle} value={newConsultantName} maxLength={150} placeholder="نام شرکت مشاور جدید" onChange={e => setNewConsultantName(e.target.value)}/>
+          <button type="button" className={secondary} disabled={!newConsultantName.trim()} onClick={async () => {
+            try {
+              const created = await adminApi.createConsultant({ name: newConsultantName.trim(), national_id: '', manager: '', phone: '', field: '' })
+              setConsultants(old => [...old.filter(item => item.id !== created.id), created])
+              set('consultant_id', created.id)
+              setNewConsultantName('')
+            } catch (e) { setError(errorOf(e, 'ثبت مشاور انجام نشد.')) }
+          }}>ثبت مشاور جدید</button>
+        </div>
+      </section>}
       {editing && initial.role !== f.role && <Alert tone="warning">{f.role === 'approver' ? 'با ناظر عالی‌شدن، ناظر مقیم نباید قراردادی داشته باشد.' : 'با برگشت به ناظر مقیم، ناظران مقیم زیر نظر او بدون ناظر عالی می‌مانند.'}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
