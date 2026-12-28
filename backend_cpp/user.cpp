@@ -1563,7 +1563,7 @@ bool ReportSystem::SaveContract(Contract c, bool create, string& error){
     c.consultant = trimText(c.consultant);
     c.consultantId = trimText(c.consultantId);
     c.hoza = trimText(c.hoza);
-    if(c.contractor.length() > 120 || c.consultant.length() > 120 || c.hoza.length() > 120){
+    if(c.contractor.length() > 120 || c.consultant.length() > 120 || c.hoza.length() > 1000){
         error = "Text is too long";
         return false;
     }
