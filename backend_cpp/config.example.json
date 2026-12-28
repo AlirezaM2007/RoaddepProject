@@ -70,5 +70,5 @@
   "port": 8080,
   "host": "0.0.0.0",
   "webapp_dir": "../webapp/dist",
-  "session_timeout_seconds": 900
+  "session_timeout_seconds": 7200
 }
