@@ -9,7 +9,7 @@ import { inputStyle, muted, panel, primary, secondary } from './styles'
 
 type PendingReport = { id: string; payload: ReportPayload; files: Blob[]; names: string[] }
 const ATTACHMENT_LIMIT = 200 * 1024 * 1024
-const FILE_LIMIT = 50 * 1024 * 1024
+const FILE_LIMIT = 20 * 1024 * 1024
 const ALLOWED_FILES = ['.jpg', '.jpeg', '.png', '.webp', '.pdf', '.docx', '.xlsx', '.csv']
 function openAttachmentQueue(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
