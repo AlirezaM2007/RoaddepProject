@@ -25,7 +25,7 @@ struct Session {
 unordered_map<string, Session> sessions;
 map<string, vector<time_t>> loginFails, signupHits;
 mutex appMutex;
-static long long sessionTimeoutSeconds = 15 * 60;   // like the bank server; "session_timeout_seconds" in config.json
+static long long sessionTimeoutSeconds = 2 * 60 * 60;   // 2 hours; can be overridden by config.json
 
 string generateToken() {
     random_device rd;
