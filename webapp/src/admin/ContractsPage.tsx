@@ -5,19 +5,21 @@ import { useSessionUser } from '../auth/AuthContext'
 import { Alert, Icon, Spinner } from '../auth/ui'
 import { inputStyle, muted, panel, primary, secondary } from '../reports/styles'
 import { adminApi } from './api'
-import type { ContractInput, ContractRow, Person } from './api'
+import type { ContractInput, ContractRow, Person, Consultant } from './api'
 
 const toEn = (s: string) => s.replace(/[۰-۹]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)))
 const errorOf = (e: unknown, fallback: string) => e instanceof ApiError ? e.message : fallback
 
 // the form for a new contract, or for editing one (host only)
-function ContractForm({ initial, supervisors, admins, done, cancel }: { initial?: ContractRow; supervisors: Person[]; admins: Person[]; done: (message: string) => void; cancel: () => void }) {
+function ContractForm({ initial, supervisors, admins, consultants, done, cancel }: { initial?: ContractRow; supervisors: Person[]; admins: Person[]; consultants: Consultant[]; done: (message: string) => void; cancel: () => void }) {
   const editing = initial !== undefined
   const [f, setF] = useState<ContractInput>(initial
-    ? { number: initial.number, title: initial.title, axes: initial.axes.join('\n'), contractor: initial.contractor, consultant: initial.consultant, hoza: initial.hoza, supervisor: initial.supervisor }
-    : { number: '', title: '', axes: '', contractor: '', consultant: '', hoza: '', supervisor: '' })
+    ? { number: initial.number, title: initial.title, axes: initial.axes.join('\n'), contractor: initial.contractor, consultant: initial.consultant, consultant_id: initial.consultant_id ?? '', hoza: initial.hoza, supervisor: initial.supervisor }
+    : { number: '', title: '', axes: '', contractor: '', consultant: '', consultant_id: '', hoza: '', supervisor: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [consultantSearch, setConsultantSearch] = useState('')
+  const [consultantOpen, setConsultantOpen] = useState(false)
   const set = (key: keyof ContractInput, value: string) => setF(old => ({ ...old, [key]: value }))
   const label = 'grid gap-1.5 text-sm font-semibold'
   const adminOf = (username: string) => admins.find(a => a.username === supervisors.find(s => s.username === username)?.admin)
@@ -52,7 +54,16 @@ function ContractForm({ initial, supervisors, admins, done, cancel }: { initial?
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className={label}>پیمانکار<input className={inputStyle} value={f.contractor} maxLength={120} placeholder="مثلاً شرکت قدرت ایمان کویر" onChange={e => set('contractor', e.target.value)}/></label>
-        <label className={label}>مشاور<input className={inputStyle} value={f.consultant} maxLength={120} onChange={e => set('consultant', e.target.value)}/></label>
+        <div className="relative grid gap-1.5 text-sm font-semibold">
+          <span>مشاور پروژه</span>
+          <input className={inputStyle} value={consultantOpen ? consultantSearch : (consultants.find(c => c.id === f.consultant_id)?.name ?? f.consultant)} maxLength={150} placeholder="جست‌وجو و انتخاب مشاور ثبت‌شده..." onFocus={() => { setConsultantSearch(''); setConsultantOpen(true) }} onChange={e => { setConsultantSearch(e.target.value); setConsultantOpen(true) }}/>
+          {consultantOpen && <div className="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-xl dark:border-[#38516a] dark:bg-[#172b46]">
+            {consultants.filter(c => [c.name, c.manager, c.national_id, c.field].join(' ').toLocaleLowerCase('fa').includes(consultantSearch.trim().toLocaleLowerCase('fa'))).map(c => <button key={c.id} type="button" className="flex w-full flex-col rounded-lg px-3 py-2 text-start hover:bg-[#edf3fd] dark:hover:bg-[#203652]" onClick={() => { set('consultant_id', c.id); set('consultant', c.name); setConsultantOpen(false); setConsultantSearch('') }}><strong className="text-sm">{c.name}</strong><span className="text-xs text-muted dark:text-[#bac9df]">{[c.manager, c.national_id, c.field].filter(Boolean).join(' · ')}</span></button>)}
+            {!consultants.length && <p className="p-3 text-xs text-muted dark:text-[#bac9df]">هنوز مشاوری ثبت نشده است. ابتدا در مرکز نظارت کاربران مشاور تعریف کنید.</p>}
+            {consultants.length > 0 && !consultants.some(c => [c.name, c.manager, c.national_id, c.field].join(' ').toLocaleLowerCase('fa').includes(consultantSearch.trim().toLocaleLowerCase('fa'))) && <p className="p-3 text-xs text-muted dark:text-[#bac9df]">مشاوری با این مشخصات پیدا نشد.</p>}
+          </div>}
+          {f.consultant_id && <button type="button" className="self-start text-xs font-bold text-brand" onClick={() => { set('consultant_id', ''); set('consultant', ''); setConsultantSearch('') }}>حذف انتخاب مشاور</button>}
+        </div>
         <label className={label}>ناظر مقیم این قرارداد
           <select className={inputStyle} value={f.supervisor} onChange={e => set('supervisor', e.target.value)}>
             <option value="">تعیین نشده</option>
@@ -78,6 +89,7 @@ export default function ContractsPage() {
   const isHost = me.role === 'host'
   const [contracts, setContracts] = useState<ContractRow[] | null>(null)
   const [people, setPeople] = useState<Person[]>([])
+  const [consultants, setConsultants] = useState<Consultant[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState<string | null>(null)   // a contract number, or 'new'
@@ -86,7 +98,11 @@ export default function ContractsPage() {
   const load = useCallback(async () => {
     try {
       setContracts(await adminApi.contracts())
-      if (isHost) setPeople(await adminApi.people())
+      if (isHost) {
+        const [peopleResult, consultantResult] = await Promise.all([adminApi.people(), adminApi.consultants()])
+        setPeople(peopleResult)
+        setConsultants(consultantResult)
+      }
       setError('')
     } catch (e) { setError(errorOf(e, 'دریافت قراردادها ممکن نشد.')) }
   }, [isHost])
@@ -115,7 +131,7 @@ export default function ContractsPage() {
 
       {notice && <Alert tone="success">{notice}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
-      {editing === 'new' && <section className={panel}><ContractForm supervisors={supervisors} admins={admins} done={finished} cancel={() => setEditing(null)}/></section>}
+      {editing === 'new' && <section className={panel}><ContractForm supervisors={supervisors} admins={admins} consultants={consultants} done={finished} cancel={() => setEditing(null)}/></section>}
       {contracts === null && !error && <div className={`flex items-center justify-center gap-2 py-12 text-sm ${muted}`}><Spinner/>در حال بارگیری…</div>}
       {contracts !== null && contracts.length === 0 && editing !== 'new' && <p className={`${panel} p-6 text-center text-sm ${muted}`}>{isHost ? 'هنوز قراردادی ثبت نشده است. با «قرارداد جدید» شروع کنید.' : 'قراردادی برای ناظران شما ثبت نشده است.'}</p>}
 
