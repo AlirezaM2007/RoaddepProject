@@ -203,7 +203,7 @@ vector<string> axesFrom(const json& v) {
 json contractJson(ReportSystem& rs, const Contract& c) {
     User* s = rs.findUser(c.supervisorUsername);
     User* a = rs.adminOf(s);
-    return {{"number", c.number}, {"title", c.title}, {"axes", c.axes}, {"contractor", c.contractor}, {"consultant", c.consultant}, {"hoza", c.hoza},
+    return {{"number", c.number}, {"title", c.title}, {"axes", c.axes}, {"contractor", c.contractor}, {"consultant", c.consultant}, {"consultant_id", c.consultantId}, {"hoza", c.hoza},
             {"supervisor", s ? s->getUsername() : ""}, {"supervisor_name", rs.supervisorNameOf(c)},
             {"admin", a ? a->getUsername() : ""}, {"admin_name", a ? a->getFullName() : ""}};
 }
@@ -220,7 +220,21 @@ bool readFile(const string& path, string& out) {
 int main() {
     Transport quiet;
     ReportSystem rs(&quiet);
-    UserStorage userStorage;
+    // Consultants are independent records; contracts and resident supervisors reference their stable IDs.
+    json consultantRows = json::array();
+    {
+        string consultantText;
+        if (readFile("consultants.json", consultantText)) {
+            json saved = json::parse(consultantText, nullptr, false);
+            if (saved.is_object() && saved.contains("Consultants") && saved["Consultants"].is_array()) consultantRows = saved["Consultants"];
+            else if (saved.is_array()) consultantRows = saved;
+        }
+    }
+    auto saveConsultants = [&]() { return writeJsonFile("consultants.json", json{{"Consultants", consultantRows}}); };
+    auto consultantById = [&](const string& id) -> json* {
+        for (auto& item : consultantRows) if (jsonString(item, "id") == id) return &item;
+        return nullptr;
+    };    UserStorage userStorage;
     if (!userStorage.loadUser(rs.getUsers())) {
         int imported = rs.importConfigUsers();
         if (imported > 0) cout << imported << " account(s) from config.json were imported." << endl;
@@ -543,6 +557,13 @@ int main() {
             json row = {{"username", x->getUsername()}, {"name", x->getFullName()}, {"role", lowerText(x->getRole())}, {"phone", x->getPhone()},
                         {"me", x == u}, {"can_edit", u->isHost() && x != u && !x->isHost()}, {"contracts", numbers}};
             if (u->isHost()) {
+                for (const auto& consultant : consultantRows) {
+                    if (jsonString(consultant, "supervisor_username") == x->getUsername()) {
+                        row["consultant_id"] = jsonString(consultant, "id");
+                        row["consultant_name"] = jsonString(consultant, "name");
+                        break;
+                    }
+                }
                 User* a = rs.findUser(x->getAdminUsername());
                 row["national_code"] = x->getNationalCode();
                 row["note"] = x->getNote();
@@ -595,6 +616,67 @@ int main() {
         sendOk(res, 200, "User updated", {{"unassigned", unassigned}});
     });
 
+    // ---------- consultants: persistent directory managed by the host ----------
+    server.Get("/api/consultants", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(appMutex);
+        User* me = authenticate(rs, req, res, true, true);
+        if (!me) return;
+        sendJson(res, 200, consultantRows);
+    });
+
+    server.Post("/api/consultants", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(appMutex);
+        User* me = authenticate(rs, req, res, true, true);
+        if (!me) return;
+        json body = parseBody(req);
+        string name = trimText(jsonString(body, "name"));
+        string nationalId = trimText(jsonString(body, "national_id"));
+        string manager = trimText(jsonString(body, "manager"));
+        string phone = trimText(jsonString(body, "phone"));
+        string field = trimText(jsonString(body, "field"));
+        string supervisor = trimText(jsonString(body, "supervisor_username"));
+        if (name.empty() || name.length() > 150) return sendError(res, 422, "Consultant name is required (up to 150 characters)");
+        if (nationalId.length() > 20 || manager.length() > 100 || phone.length() > 30 || field.length() > 100)
+            return sendError(res, 422, "Consultant details are too long");
+        if (!supervisor.empty()) {
+            User* resident = rs.findUser(supervisor);
+            if (!resident || resident->getRole() != "SUPERVISOR") return sendError(res, 422, "Resident supervisor not found");
+        }
+        json* existing = nullptr;
+        string key = lowerText(name);
+        for (auto& item : consultantRows) if (lowerText(trimText(jsonString(item, "name"))) == key) { existing = &item; break; }
+        if (existing) {
+            if (!nationalId.empty()) (*existing)["national_id"] = nationalId;
+            if (!manager.empty()) (*existing)["manager"] = manager;
+            if (!phone.empty()) (*existing)["phone"] = phone;
+            if (!field.empty()) (*existing)["field"] = field;
+            if (!supervisor.empty()) (*existing)["supervisor_username"] = supervisor;
+            if (!saveConsultants()) return sendError(res, 500, "Could not save consultant");
+            sendJson(res, 200, *existing);
+            return;
+        }
+        json created = {{ "id", generateToken() }, { "name", name }, { "national_id", nationalId }, { "manager", manager }, { "phone", phone }, { "field", field }, { "supervisor_username", supervisor }};
+        consultantRows.push_back(created);
+        if (!saveConsultants()) { consultantRows.erase(consultantRows.end() - 1); return sendError(res, 500, "Could not save consultant"); }
+        sendJson(res, 201, created);
+    });
+
+    server.Post("/api/consultants/assign", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(appMutex);
+        User* me = authenticate(rs, req, res, true, true);
+        if (!me) return;
+        json body = parseBody(req);
+        string supervisor = trimText(jsonString(body, "supervisor_username"));
+        string id = trimText(jsonString(body, "consultant_id"));
+        User* resident = rs.findUser(supervisor);
+        if (!resident || resident->getRole() != "SUPERVISOR") return sendError(res, 422, "Resident supervisor not found");
+        if (!id.empty() && !consultantById(id)) return sendError(res, 404, "Consultant not found");
+        for (auto& item : consultantRows) if (jsonString(item, "supervisor_username") == supervisor) item["supervisor_username"] = "";
+        if (!id.empty()) (*consultantById(id))["supervisor_username"] = supervisor;
+        if (!saveConsultants()) return sendError(res, 500, "Could not save consultant assignment");
+        sendOk(res, 200, "Consultant assignment updated");
+    });
+
     // ---------- contracts: written by the host; each one names its resident supervisor ----------
     server.Get("/api/contracts", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(appMutex);
@@ -616,7 +698,13 @@ int main() {
             c.title = jsonString(body, "title");
             c.axes = body.contains("axes") ? axesFrom(body["axes"]) : vector<string>();
             c.contractor = jsonString(body, "contractor");
+            c.consultantId = trimText(jsonString(body, "consultant_id"));
             c.consultant = jsonString(body, "consultant");
+            if (!c.consultantId.empty()) {
+                json* selected = consultantById(c.consultantId);
+                if (!selected) return sendError(res, 422, "Consultant not found");
+                c.consultant = jsonString(*selected, "name");
+            } else c.consultant.clear();
             c.hoza = jsonString(body, "hoza");
             c.supervisorUsername = jsonString(body, "supervisor");
             string error;
