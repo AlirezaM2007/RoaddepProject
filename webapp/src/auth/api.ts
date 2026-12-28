@@ -20,7 +20,7 @@ export const tokenStore = {
   get: () => { try { return localStorage.getItem(TOKEN_KEY) } catch { return null } },
   set: (token: string, expiresIn: number) => { try { localStorage.setItem(TOKEN_KEY, token); localStorage.setItem(EXPIRES_KEY, String(expiresIn)) } catch { /* private mode */ } },
   clear: () => { try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(EXPIRES_KEY) } catch { /* private mode */ } },
-  expiresIn: () => { try { return Number(localStorage.getItem(EXPIRES_KEY)) || 900 } catch { return 900 } },
+  expiresIn: () => { try { return Number(localStorage.getItem(EXPIRES_KEY)) || 7200 } catch { return 7200 } },
 }
 
 export class ApiError extends Error {
