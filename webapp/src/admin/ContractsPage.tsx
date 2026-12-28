@@ -75,7 +75,7 @@ function ContractForm({ initial, supervisors, admins, consultants, done, cancel 
             {supervisors.map(s => <option key={s.username} value={s.username}>{s.name}</option>)}
           </select>
         </label>
-        <label className={label}>حوزه (اختیاری)<input className={inputStyle} value={f.hoza} maxLength={120} onChange={e => set('hoza', e.target.value)}/></label>
+        <label className={label}>توضیحات (اختیاری)<textarea rows={3} className={inputStyle} value={f.hoza} maxLength={1000} placeholder="توضیحات تکمیلی قرارداد..." onChange={e => set('hoza', e.target.value)}/></label>
       </div>
       {f.supervisor && (chosenAdmin
         ? <p className={`text-sm ${muted}`}>ناظر عالی این قرارداد: <b>{chosenAdmin.name}</b></p>
@@ -162,7 +162,7 @@ export default function ContractsPage() {
                   <div><dt className="font-bold">مشاور</dt><dd>{c.consultant || '—'}</dd></div>
                   <div><dt className="font-bold">ناظر مقیم</dt><dd>{c.supervisor_name || 'تعیین نشده'}</dd></div>
                   <div><dt className="font-bold">ناظر عالی</dt><dd>{c.admin_name || 'تعیین نشده'}</dd></div>
-                  {c.hoza && <div><dt className="font-bold">حوزه</dt><dd>{c.hoza}</dd></div>}
+                  {c.hoza && <div className="sm:col-span-2"><dt className="font-bold">توضیحات</dt><dd className="whitespace-pre-wrap">{c.hoza}</dd></div>}
                 </dl>
               </div>}
         </li>)}
