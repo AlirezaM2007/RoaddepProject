@@ -62,7 +62,7 @@ const messages: Record<string, string> = {
   'Unassign his contracts first': 'ابتدا قراردادهای این ناظر مقیم را به شخص دیگری بسپارید.',
   'Note is too long': 'توضیحات بیش از حد طولانی است.',
   'Invalid contract number': 'شماره قرارداد نامعتبر است.',
-  'Contract title is required (up to 200 characters)': 'نوع یا عنوان قرارداد را وارد کنید.',
+  'Contract title is required (up to 200 characters)': 'موضوع قرارداد را وارد کنید.',
   'Too many or too long axes': 'محورها زیاد یا بیش از حد طولانی‌اند.',
   'At least one axis is required': 'حداقل یک محور لازم است.',
   'Text is too long': 'یکی از متن‌ها بیش از حد طولانی است.',
