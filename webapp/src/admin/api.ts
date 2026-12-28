@@ -4,7 +4,7 @@ import type { Role } from '../auth/api'
 // One person as the host (or an admin, with fewer fields) sees them
 export type Person = {
   username: string; name: string; role: Role; phone: string; me: boolean; can_edit: boolean; contracts: string[]
-  national_code?: string; note?: string; admin?: string; admin_name?: string
+  national_code?: string; note?: string; admin?: string; admin_name?: string; consultant_id?: string; consultant_name?: string
 }
 export type PersonInput = {
   password?: string; full_name: string; role: 'supervisor' | 'approver'
