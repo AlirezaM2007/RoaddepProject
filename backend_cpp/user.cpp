@@ -715,6 +715,7 @@ bool UserStorage::loadUser(vector<User*>& myVec){
 // ---------- office settings (config.json) ----------
 struct Contract{
     string number;
+    string date;
     string contractor;
     string consultant;
     string consultantId;
@@ -739,6 +740,7 @@ void ContractStorage::saveContracts(const vector<Contract>& myVec){
     for(int i=0;i<myVec.size();i++){
         json c;
         c["Number"] = myVec[i].number;
+        c["Date"] = myVec[i].date;
         c["Title"] = myVec[i].title;
         c["Axes"] = myVec[i].axes;
         c["Contractor"] = myVec[i].contractor;
@@ -768,6 +770,7 @@ bool ContractStorage::loadContracts(vector<Contract>& myVec){
             for(const auto& item:data["Contracts"]){
                 Contract c;
                 c.number = jsonString(item, "Number");
+                c.date = jsonString(item, "Date");
                 c.title = jsonString(item, "Title");
                 if(item.contains("Axes") && item["Axes"].is_array()){
                     for(const auto& a:item["Axes"]){
