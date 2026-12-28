@@ -704,7 +704,17 @@ int main() {
                 json* selected = consultantById(c.consultantId);
                 if (!selected) return sendError(res, 422, "Consultant not found");
                 c.consultant = jsonString(*selected, "name");
-            } else c.consultant.clear();
+            } else {
+                // Preserve legacy consultant text on older contracts and resolve it when possible.
+                string legacyName = trimText(c.consultant);
+                for (const auto& item : consultantRows) {
+                    if (lowerText(trimText(jsonString(item, "name"))) == lowerText(legacyName)) {
+                        c.consultantId = jsonString(item, "id");
+                        c.consultant = jsonString(item, "name");
+                        break;
+                    }
+                }
+            }
             c.hoza = jsonString(body, "hoza");
             c.supervisorUsername = jsonString(body, "supervisor");
             string error;
