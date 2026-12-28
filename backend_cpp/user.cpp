@@ -717,6 +717,7 @@ struct Contract{
     string number;
     string contractor;
     string consultant;
+    string consultantId;
     string supervisor;           // old text field (from config.json); the account below is what counts now
     string hoza;
     string title;                // kind of contract, e.g. اجرای لکه‌گیری و روکش آسفالت
@@ -742,6 +743,7 @@ void ContractStorage::saveContracts(const vector<Contract>& myVec){
         c["Axes"] = myVec[i].axes;
         c["Contractor"] = myVec[i].contractor;
         c["Consultant"] = myVec[i].consultant;
+        c["ConsultantId"] = myVec[i].consultantId;
         c["Hoza"] = myVec[i].hoza;
         c["Supervisor"] = myVec[i].supervisorUsername;
         c["SupervisorName"] = myVec[i].supervisor;
@@ -774,6 +776,7 @@ bool ContractStorage::loadContracts(vector<Contract>& myVec){
                 }
                 c.contractor = jsonString(item, "Contractor");
                 c.consultant = jsonString(item, "Consultant");
+                c.consultantId = jsonString(item, "ConsultantId");
                 c.hoza = jsonString(item, "Hoza");
                 c.supervisorUsername = jsonString(item, "Supervisor");
                 c.supervisor = jsonString(item, "SupervisorName");
@@ -1555,6 +1558,7 @@ bool ReportSystem::SaveContract(Contract c, bool create, string& error){
     }
     c.contractor = trimText(c.contractor);
     c.consultant = trimText(c.consultant);
+    c.consultantId = trimText(c.consultantId);
     c.hoza = trimText(c.hoza);
     if(c.contractor.length() > 120 || c.consultant.length() > 120 || c.hoza.length() > 120){
         error = "Text is too long";
