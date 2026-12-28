@@ -711,6 +711,19 @@ int main() {
             if (!rs.SaveContract(c, create, error)) return sendError(res, errorStatus(error), error);
             sendOk(res, create ? 201 : 200, create ? "Contract created" : "Contract updated");
         };
+    // Import consultant names already present in contracts so existing data remains selectable.
+    bool importedConsultants = false;
+    for (const Contract& contract : rs.getContracts()) {
+        string name = trimText(contract.consultant);
+        if (name.empty()) continue;
+        bool exists = false;
+        for (const auto& item : consultantRows) if (lowerText(trimText(jsonString(item, "name"))) == lowerText(name)) { exists = true; break; }
+        if (!exists) {
+            consultantRows.push_back({{"id", generateToken()}, {"name", name}, {"national_id", ""}, {"manager", ""}, {"phone", ""}, {"field", ""}, {"supervisor_username", ""}});
+            importedConsultants = true;
+        }
+    }
+    if (importedConsultants) saveConsultants();
     };
     server.Post("/api/contracts/create", saveContract(true));
     server.Post("/api/contracts/update", saveContract(false));
