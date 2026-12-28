@@ -404,7 +404,7 @@ int main() {
             string key = "file_" + to_string(index);
             if (!req.form.has_file(key)) continue;
             httplib::FormData file = req.form.get_file(key);
-            if (file.content.size() > 50ULL * 1024 * 1024) return sendError(res, 413, "Each attachment must be 50 MB or smaller");
+            if (file.content.size() > 20ULL * 1024 * 1024) return sendError(res, 413, "Each attachment must be 20 MB or smaller");
             totalBytes += file.content.size();
             if (totalBytes > 200ULL * 1024 * 1024) return sendError(res, 413, "Attachment limit exceeded");
             string name = file.filename;
