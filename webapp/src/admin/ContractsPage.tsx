@@ -14,8 +14,8 @@ const errorOf = (e: unknown, fallback: string) => e instanceof ApiError ? e.mess
 function ContractForm({ initial, supervisors, admins, consultants, done, cancel }: { initial?: ContractRow; supervisors: Person[]; admins: Person[]; consultants: Consultant[]; done: (message: string) => void; cancel: () => void }) {
   const editing = initial !== undefined
   const [f, setF] = useState<ContractInput>(initial
-    ? { number: initial.number, title: initial.title, axes: initial.axes.join('\n'), contractor: initial.contractor, consultant: initial.consultant, consultant_id: initial.consultant_id ?? '', hoza: initial.hoza, supervisor: initial.supervisor }
-    : { number: '', title: '', axes: '', contractor: '', consultant: '', consultant_id: '', hoza: '', supervisor: '' })
+    ? { number: initial.number, date: initial.date ?? '', title: initial.title, axes: initial.axes.join('\n'), contractor: initial.contractor, consultant: initial.consultant, consultant_id: initial.consultant_id ?? '', hoza: initial.hoza, supervisor: initial.supervisor }
+    : { number: '', date: '', title: '', axes: '', contractor: '', consultant: '', consultant_id: '', hoza: '', supervisor: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [consultantSearch, setConsultantSearch] = useState('')
@@ -28,7 +28,7 @@ function ContractForm({ initial, supervisors, admins, consultants, done, cancel 
     e.preventDefault()
     if (busy) return
     if (!f.number.trim()) { setError('شماره قرارداد را وارد کنید.'); return }
-    if (!f.title.trim()) { setError('نوع یا عنوان قرارداد را وارد کنید.'); return }
+    if (!f.title.trim()) { setError('موضوع قرارداد را وارد کنید.'); return }
     if (!f.axes.trim()) { setError('حداقل یک محور وارد کنید.'); return }
     setBusy(true); setError('')
     const body = { ...f, number: toEn(f.number).trim() }
@@ -42,10 +42,16 @@ function ContractForm({ initial, supervisors, admins, consultants, done, cancel 
   return (
     <form onSubmit={submit} noValidate className="grid gap-4 p-4 sm:p-5" aria-label={editing ? 'ویرایش قرارداد' : 'افزودن قرارداد'}>
       <div className="grid gap-4 sm:grid-cols-2">
+        <label className={label}>پیمانکار
+          <input className={inputStyle} value={f.contractor} maxLength={120} placeholder="مثلاً شرکت قدرت ایمان کویر" onChange={e => set('contractor', e.target.value)}/>
+        </label>
         <label className={label}>شماره قرارداد{editing && <span className={`text-xs font-normal ${muted}`}> (قابل تغییر نیست)</span>}
           <input dir="ltr" className={`${inputStyle} text-left`} value={f.number} disabled={editing} placeholder="31/29855" onChange={e => set('number', e.target.value)}/>
         </label>
-        <label className={label}>نوع قرارداد
+        <label className={label}>تاریخ قرارداد
+          <input type="date" dir="ltr" className={`${inputStyle} text-left`} value={f.date} onChange={e => set('date', e.target.value)}/>
+        </label>
+        <label className={label}>موضوع قرارداد
           <input className={inputStyle} value={f.title} maxLength={200} placeholder="مثلاً اجرای لکه‌گیری و روکش آسفالت" onChange={e => set('title', e.target.value)}/>
         </label>
       </div>
@@ -53,7 +59,6 @@ function ContractForm({ initial, supervisors, admins, consultants, done, cancel 
         <textarea rows={2} className={inputStyle} value={f.axes} placeholder="نیشابور - باغچه" onChange={e => set('axes', e.target.value)}/>
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className={label}>پیمانکار<input className={inputStyle} value={f.contractor} maxLength={120} placeholder="مثلاً شرکت قدرت ایمان کویر" onChange={e => set('contractor', e.target.value)}/></label>
         <div className="relative grid gap-1.5 text-sm font-semibold">
           <span>مشاور پروژه</span>
           <input className={inputStyle} value={consultantOpen ? consultantSearch : (consultants.find(c => c.id === f.consultant_id)?.name ?? f.consultant)} maxLength={150} placeholder="جست‌وجو و انتخاب مشاور ثبت‌شده..." onFocus={() => { setConsultantSearch(''); setConsultantOpen(true) }} onChange={e => { setConsultantSearch(e.target.value); setConsultantOpen(true) }}/>
@@ -142,8 +147,10 @@ export default function ContractsPage() {
             : <div className="grid gap-3 p-4 sm:p-5">
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
-                    <p dir="ltr" className="text-start text-sm font-bold text-brand dark:text-[#9fc7ff]">{c.number}</p>
-                    <h2 className="mt-0.5 text-lg font-extrabold">{c.title}</h2>
+                    <p className="text-sm font-bold">{c.contractor || 'پیمانکار: —'}</p>
+                    <p dir="ltr" className="mt-1 text-start text-sm font-bold text-brand dark:text-[#9fc7ff]">{c.number}</p>
+                    <p className={`mt-1 text-sm ${muted}`}>تاریخ قرارداد: {c.date || '—'}</p>
+                    <h2 className="mt-1 text-lg font-extrabold">{c.title}</h2>
                   </div>
                   {isHost && <div className="flex gap-2">
                     <button type="button" className={`${secondary} min-h-10`} onClick={() => { setNotice(''); setArmed(null); setEditing(c.number) }}>ویرایش</button>
