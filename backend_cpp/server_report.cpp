@@ -203,7 +203,7 @@ vector<string> axesFrom(const json& v) {
 json contractJson(ReportSystem& rs, const Contract& c) {
     User* s = rs.findUser(c.supervisorUsername);
     User* a = rs.adminOf(s);
-    return {{"number", c.number}, {"title", c.title}, {"axes", c.axes}, {"contractor", c.contractor}, {"consultant", c.consultant}, {"consultant_id", c.consultantId}, {"hoza", c.hoza},
+    return {{"number", c.number}, {"date", c.date}, {"title", c.title}, {"axes", c.axes}, {"contractor", c.contractor}, {"consultant", c.consultant}, {"consultant_id", c.consultantId}, {"hoza", c.hoza},
             {"supervisor", s ? s->getUsername() : ""}, {"supervisor_name", rs.supervisorNameOf(c)},
             {"admin", a ? a->getUsername() : ""}, {"admin_name", a ? a->getFullName() : ""}};
 }
@@ -695,6 +695,7 @@ int main() {
             json body = parseBody(req);
             Contract c;
             c.number = jsonString(body, "number");
+            c.date = jsonString(body, "date");
             c.title = jsonString(body, "title");
             c.axes = body.contains("axes") ? axesFrom(body["axes"]) : vector<string>();
             c.contractor = jsonString(body, "contractor");
