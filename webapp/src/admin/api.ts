@@ -12,11 +12,11 @@ export type PersonInput = {
 }
 export type Consultant = { id: string; name: string; national_id: string; manager: string; phone: string; field: string; supervisor_username?: string }
 export type ContractRow = {
-  number: string; title: string; axes: string[]; contractor: string; consultant: string; consultant_id?: string; hoza: string
+  number: string; date?: string; title: string; axes: string[]; contractor: string; consultant: string; consultant_id?: string; hoza: string
   supervisor: string; supervisor_name: string; admin: string; admin_name: string
 }
 export type ContractInput = {
-  number: string; title: string; axes: string; contractor: string; consultant: string; consultant_id?: string; hoza: string; supervisor: string
+  number: string; date: string; title: string; axes: string; contractor: string; consultant: string; consultant_id?: string; hoza: string; supervisor: string
 }
 
 export const adminApi = {
