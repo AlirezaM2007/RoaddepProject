@@ -159,7 +159,6 @@ export default function ContractsPage() {
                 </div>
                 <dl className={`grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 ${muted}`}>
                   <div><dt className="font-bold">محور</dt><dd>{c.axes.join('، ')}</dd></div>
-                  <div><dt className="font-bold">پیمانکار</dt><dd>{c.contractor || '—'}</dd></div>
                   <div><dt className="font-bold">مشاور</dt><dd>{c.consultant || '—'}</dd></div>
                   <div><dt className="font-bold">ناظر مقیم</dt><dd>{c.supervisor_name || 'تعیین نشده'}</dd></div>
                   <div><dt className="font-bold">ناظر عالی</dt><dd>{c.admin_name || 'تعیین نشده'}</dd></div>
