@@ -163,7 +163,7 @@ function TreeNode({ node, level, expanded, onToggle, selected, onSelect, query }
   const open = expanded.has(node.username) || Boolean(query && node.children.length)
   const hasChildren = node.children.length > 0
   const reported = node.todayCount > 0
-  const isOrphan = node.role === 'supervisor' && !node.admin
+  const isOrphan = node.role === 'supervisor' && (!node.admin || !node.admin_name)
   return <li className="relative">
     <div className="flex items-stretch gap-2">
       {level > 0 && <span aria-hidden="true" className="absolute -right-4 top-6 h-px w-4 bg-[#cbd5e1] dark:bg-[#38516a]"/>}
@@ -275,7 +275,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
       <div className="min-w-0 rounded-2xl border border-[#dce6f3] bg-white p-3 shadow-[0_10px_30px_rgba(25,55,100,0.06)] sm:p-5 dark:border-[#294058] dark:bg-[#14253d]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-extrabold">ساختار سلسله‌مراتب نظارت</h2><p className={`mt-1 text-xs ${muted}`}>پرونده هر کاربر با انتخاب کارت نمایش داده می‌شود.</p></div>
-          <div className="flex flex-wrap items-center gap-2"><button type="button" className={secondary} onClick={() => exportSupervisionCsv(flatNodes.filter(n => n.role === 'supervisor'))}>خروجی اکسل‌خوان CSV</button><span className={`text-xs ${muted}`}>{faNumber(visibleUsers.length)} کاربر · {faNumber(totalReports)} گزارش</span><div className="inline-flex rounded-lg border border-line p-1 dark:border-[#38516a]"><button type="button" onClick={() => setView('tree')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${view === 'tree' ? 'bg-brand text-white' : muted}`}>نمای درختی</button><button type="button" onClick={() => setView('table')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${view === 'table' ? 'bg-brand text-white' : muted}`}>نمای جدولی</button></div></div>
+          <div className="flex flex-wrap items-center gap-2"><button type="button" className={secondary} onClick={() => exportSupervisionCsv(flatNodes.filter(n => n.role === 'supervisor'))}>خروجی CSV (قابل باز شدن در اکسل)</button><span className={`text-xs ${muted}`}>{faNumber(visibleUsers.length)} کاربر · {faNumber(totalReports)} گزارش</span><div className="inline-flex rounded-lg border border-line p-1 dark:border-[#38516a]"><button type="button" onClick={() => setView('tree')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${view === 'tree' ? 'bg-brand text-white' : muted}`}>نمای درختی</button><button type="button" onClick={() => setView('table')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${view === 'table' ? 'bg-brand text-white' : muted}`}>نمای جدولی</button></div></div>
         </div>
         <div className="mt-4 grid gap-2">
           <label className="relative block">
