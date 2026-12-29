@@ -448,3 +448,18 @@ body {
 [data-theme="dark"] .dashboard-main .bg-\\[\\#f4f7fb\\],
 [data-theme="dark"] .dashboard-main .bg-\\[\\#f8fafd\\],
 [data-theme="dark"] .dashboard-main .bg-\\[\\#f1f5f9\\] { background-color: #192e49 !important; }
+
+
+/* Global theme state: keep browser controls and page canvas in sync with dashboard */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  background: #0d192b;
+}
+html[data-theme="dark"] body {
+  color: #eaf1ff;
+  background:
+    radial-gradient(ellipse at 8% 5%, rgba(80,132,220,.08), transparent 28rem),
+    radial-gradient(ellipse at 92% 45%, rgba(80,132,220,.05), transparent 34rem),
+    #0d192b !important;
+}
+html[data-theme="light"] { color-scheme: light; }
