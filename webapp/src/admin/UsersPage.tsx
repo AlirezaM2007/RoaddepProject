@@ -139,6 +139,13 @@ const localDay = (value: string) => {
 const todayKey = () => dateKeyInTehran(new Date())
 const monthKey = () => todayKey().slice(0, 7)
 const faNumber = (value: number) => value.toLocaleString('fa-IR')
+const exportSupervisionCsv = (people: Array<{ name: string; username: string; admin_name?: string; consultant_name?: string; contracts: string[]; todayCount: number; contractInfo: ContractRow[] }>) => {
+  const escapeCell = (value: string | number) => '"' + String(value ?? '').replace(/"/g, '""') + '"'
+  const rows = [['نام ناظر مقیم', 'نام کاربری', 'ناظر عالی', 'مشاور', 'شماره قراردادها', 'تعداد گزارش امروز'], ...people.map(person => [person.name, person.username, person.admin_name ?? '', person.consultant_name ?? '', person.contractInfo.map(contract => contract.number).join('، ') || person.contracts.join('، '), String(person.todayCount)])]
+  const csv = '\\uFEFF' + rows.map(row => row.map(escapeCell).join(',')).join('\\r\\n')
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+  const link = document.createElement('a'); link.href = url; link.download = 'roaddep-supervision.csv'; link.click(); URL.revokeObjectURL(url)
+}
 const normalize = (value: string) => value.toLocaleLowerCase('fa').replace(/[\u200c\s]/g, '')
 
 function Stat({ label, value, hint, active, onClick, tone = 'navy' }: { label: string; value: number; hint: string; active: boolean; onClick: () => void; tone?: 'navy' | 'amber' | 'blue' }) {
@@ -246,6 +253,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
   const selectedNode = nodes.flatMap(n => [n, ...n.children]).find(n => n.username === selectedId)
   const flatNodes = nodes.flatMap(n => [n, ...n.children])
   const noContract = supervisors.filter(s => !contracts.some(c => c.supervisor === s.username) && s.contracts.length === 0).length
+  const orphansCount = supervisors.filter(s => !s.admin || !admins.some(a => a.username === s.admin)).length
   const totalReports = reports.length
   const todayReports = reports.filter(r => localDay(r.created) === todayKey()).length
   const noReport = supervisors.filter(s => !reports.some(r => (r.supervisor === s.username || r.supervisor === s.name) && localDay(r.created) === todayKey())).length
@@ -267,7 +275,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
       <div className="min-w-0 rounded-2xl border border-[#dce6f3] bg-white p-3 shadow-[0_10px_30px_rgba(25,55,100,0.06)] sm:p-5 dark:border-[#294058] dark:bg-[#14253d]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-extrabold">ساختار سلسله‌مراتب نظارت</h2><p className={`mt-1 text-xs ${muted}`}>پرونده هر کاربر با انتخاب کارت نمایش داده می‌شود.</p></div>
-          <div className="flex flex-wrap items-center gap-2"><span className={`text-xs ${muted}`}>{faNumber(visibleUsers.length)} کاربر · {faNumber(totalReports)} گزارش</span><div className="inline-flex rounded-lg border border-line p-1 dark:border-[#38516a]"><button type="button" onClick={() => setView('tree')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${view === 'tree' ? 'bg-brand text-white' : muted}`}>نمای درختی</button><button type="button" onClick={() => setView('table')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${view === 'table' ? 'bg-brand text-white' : muted}`}>نمای جدولی</button></div></div>
+          <div className="flex flex-wrap items-center gap-2"><button type="button" className={secondary} onClick={() => exportSupervisionCsv(flatNodes.filter(n => n.role === 'supervisor'))}>خروجی اکسل‌خوان CSV</button><span className={`text-xs ${muted}`}>{faNumber(visibleUsers.length)} کاربر · {faNumber(totalReports)} گزارش</span><div className="inline-flex rounded-lg border border-line p-1 dark:border-[#38516a]"><button type="button" onClick={() => setView('tree')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${view === 'tree' ? 'bg-brand text-white' : muted}`}>نمای درختی</button><button type="button" onClick={() => setView('table')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${view === 'table' ? 'bg-brand text-white' : muted}`}>نمای جدولی</button></div></div>
         </div>
         <div className="mt-4 grid gap-2">
           <label className="relative block">
@@ -283,6 +291,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
             <button type="button" className={secondary} onClick={collapseAll}>بستن همه</button>
           </div>
         </div>
+        <div className="mt-4 rounded-xl border border-[#f1dfb8] bg-[#fffaf0] p-3 dark:border-[#594725] dark:bg-[#30291d]"><div className="flex items-center gap-2 text-sm font-extrabold text-[#805008]"><Icon name="clock" size={16}/>موارد نیازمند پیگیری</div><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#805008]"><span>{faNumber(noContract)} ناظر مقیم بدون قرارداد</span><span>{faNumber(orphansCount)} ناظر مقیم بدون ناظر عالی</span><span>{faNumber(noReport)} ناظر مقیم بدون گزارش امروز</span></div></div>
         <div className="mt-4 space-y-3">
           {filtered.length ? view === 'tree' ? <ul className="space-y-3">{filtered.map(node =>
             <TreeNode key={node.username} node={node} level={0} expanded={expanded} onToggle={toggle} selected={selectedId} onSelect={p => setSelectedId(p.username)} query={query.trim()}/>
