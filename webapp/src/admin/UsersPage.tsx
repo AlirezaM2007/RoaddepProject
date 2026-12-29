@@ -131,7 +131,7 @@ export default function UsersPage() {
     </li>)
 
   return (
-    <div className="users-page mx-auto max-w-[980px] space-y-5">
+    <div className="mx-auto max-w-[980px] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold">{isHost ? 'ناظران عالی و ناظران مقیم' : 'ناظران مقیم من'}</h1>
