@@ -329,11 +329,11 @@ export default function App({ account }: { account?: ReactNode } = {}) {
             </div>
             <div className="pointer-events-none absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(255,255,255,.07)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.07)_1px,transparent_1px)] [background-size:28px_28px] [mask-image:linear-gradient(90deg,transparent,black)]"/>
           </section> : <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h1 className="text-2xl font-extrabold">{viewTitle}</h1><p className="mt-1 text-sm text-muted dark:text-[#bac9df]">{view === 'analysis' ? 'روند ثبت و وضعیت گزارش‌های نظارتی' : 'جستجو و مشاهده گزارش‌های روزانه'}</p></div>
+            <div><h1 className="text-2xl font-extrabold">{viewTitle}</h1><p className="mt-1 text-sm text-muted dark:text-[#bac9df]">{view === 'analysis' ? 'پایش تناژ آسفالت، درصد مصرف قراردادها و روند اجرای پروژه‌ها' : 'جستجو و مشاهده گزارش‌های روزانه'}</p></div>
             {view === 'reports' && user.role === 'supervisor' && <button type="button" className={primary} onClick={() => navigate('new')}><Icon name="plus" size={18}/>ثبت گزارش جدید</button>}
             {view === 'reports' && user.role !== 'supervisor' && <button type="button" className={primary} disabled={exporting} onClick={() => void exportExcel()}><Icon name="download" size={18}/>{exporting ? 'در حال ساخت فایل…' : 'دریافت فایل Excel'}</button>}
           </div>}
-          {view !== 'reports' && <>
+          {view !== 'reports' && view !== 'analysis' && <>
             <section aria-label="شاخص‌های مدیریتی گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
               {metrics.map(metric => <Metric key={metric.label} {...metric}/>)}
             </section>
