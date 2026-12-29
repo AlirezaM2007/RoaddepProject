@@ -14,9 +14,10 @@ export type Consultant = { id: string; name: string; national_id: string; manage
 export type ContractRow = {
   number: string; date?: string; title: string; axes: string[]; contractor: string; consultant: string; consultant_id?: string; hoza: string
   supervisor: string; supervisor_name: string; admin: string; admin_name: string
+  total_asphalt_tons: number; consumed_asphalt_tons: number; consumption_percent: number; over_limit: boolean
 }
 export type ContractInput = {
-  number: string; date: string; title: string; axes: string; contractor: string; consultant: string; consultant_id?: string; hoza: string; supervisor: string
+  number: string; date: string; title: string; axes: string; contractor: string; consultant: string; consultant_id?: string; hoza: string; supervisor: string; total_asphalt_tons: string
 }
 
 export const adminApi = {
