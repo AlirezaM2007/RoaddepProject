@@ -12,7 +12,7 @@ export type PersonInput = {
 }
 export type ContractRow = {
   number: string; title: string; axes: string[]; contractor: string; consultant: string; hoza: string
-  supervisor: string; supervisor_name: string; admin: string; admin_name: string; total_asphalt_tons: number
+  supervisor: string; supervisor_name: string; admin: string; admin_name: string; total_asphalt_tons: number; consumed_asphalt_tons: number; consumption_percent: number; over_limit: boolean
 }
 export type ContractInput = {
   number: string; title: string; axes: string; contractor: string; consultant: string; hoza: string; supervisor: string; total_asphalt_tons: string
