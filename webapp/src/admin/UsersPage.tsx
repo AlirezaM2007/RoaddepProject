@@ -289,7 +289,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
       </div>
 
       <aside className="min-w-0 overflow-hidden rounded-2xl border border-[#dce6f3] bg-white shadow-[0_10px_30px_rgba(25,55,100,0.06)] xl:sticky xl:top-24 dark:border-[#294058] dark:bg-[#14253d]">
-        <div className="border-b border-[#e5edf7] bg-gradient-to-l from-[#edf4ff] to-white p-4 dark:border-[#294058] dark:from-[#1d3a5e] dark:to-[#14253d]"><h2 className="font-extrabold">پرونده نظارتی کاربر</h2><p className={`mt-1 text-xs ${muted}`}>مشخصات، مسئولیت‌ها و عملکرد گزارش‌دهی</div>
+        <div className="border-b border-[#e5edf7] bg-gradient-to-l from-[#edf4ff] to-white p-4 dark:border-[#294058] dark:from-[#1d3a5e] dark:to-[#14253d]"><h2 className="font-extrabold">پرونده نظارتی کاربر</h2><p className={`mt-1 text-xs ${muted}`}>مشخصات، مسئولیت‌ها و عملکرد گزارش‌دهی</p></div>
         {!selected || !selectedNode ? <div className={`p-5 text-sm leading-7 ${muted}`}>یک ناظر عالی یا ناظر مقیم را از درخت انتخاب کنید تا مشخصات، حوزه فعالیت و آمار گزارش‌های او اینجا نمایش داده شود.</div> : <div className="space-y-4 p-4">
           <div className="flex items-center gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#eaf1ff] text-lg font-extrabold text-[#2459b9] dark:bg-[#203b60] dark:text-[#b9d2ff]">{selected.name.trim().charAt(0) || '?'}</span>
