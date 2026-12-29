@@ -9,6 +9,7 @@ import ReportDetails from './reports/ReportDetails'
 import ContractsPage from './admin/ContractsPage'
 import UsersPage from './admin/UsersPage'
 import ReportForm from './reports/ReportForm'
+import AsphaltAnalytics from './reports/AsphaltAnalytics'
 
 const icons = {
   grid: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></>,
@@ -336,7 +337,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
             <section aria-label="شاخص‌های مدیریتی گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
               {metrics.map(metric => <Metric key={metric.label} {...metric}/>)}
             </section>
-            {view === 'overview' ? <>
+            {view === 'analysis' ? <AsphaltAnalytics/> : view === 'overview' ? <>
               <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
                 <section className={`${panel} min-w-0 overflow-hidden`}>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3.5 dark:border-[#294058] sm:px-5">
