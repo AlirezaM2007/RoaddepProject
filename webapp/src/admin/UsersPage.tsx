@@ -241,6 +241,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
   }, [nodes])
   const visibleUsers = [ ...admins, ...supervisors ]
   const selected = visibleUsers.find(p => p.username === selectedId)
+  useEffect(() => { setQuickConsultantId(selected?.consultant_id ?? ''); setAssignmentMessage('') }, [selectedId, selected?.consultant_id])
   const selectedNode = nodes.flatMap(n => [n, ...n.children]).find(n => n.username === selectedId)
   const flatNodes = nodes.flatMap(n => [n, ...n.children])
   const noContract = supervisors.filter(s => !contracts.some(c => c.supervisor === s.username) && s.contracts.length === 0).length
