@@ -333,10 +333,10 @@ export default function App({ account }: { account?: ReactNode } = {}) {
             {view === 'reports' && user.role === 'supervisor' && <button type="button" className={primary} onClick={() => navigate('new')}><Icon name="plus" size={18}/>ثبت گزارش جدید</button>}
             {view === 'reports' && user.role !== 'supervisor' && <button type="button" className={primary} disabled={exporting} onClick={() => void exportExcel()}><Icon name="download" size={18}/>{exporting ? 'در حال ساخت فایل…' : 'دریافت فایل Excel'}</button>}
           </div>}
-          {view !== 'reports' && view !== 'analysis' && <>
-            <section aria-label="شاخص‌های مدیریتی گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
+          {view !== 'reports' && <>
+            {view !== 'analysis' &&             <section aria-label="شاخص‌های مدیریتی گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
               {metrics.map(metric => <Metric key={metric.label} {...metric}/>)}
-            </section>
+            </section>}
             {view === 'analysis' ? <AsphaltAnalytics/> : view === 'overview' ? <>
               <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)]">
                 <section className={`${panel} min-w-0 overflow-hidden`}>
