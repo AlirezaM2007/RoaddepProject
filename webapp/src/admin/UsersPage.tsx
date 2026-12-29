@@ -103,6 +103,9 @@ export default function UsersPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState<string | null>(null)   // a username, or 'new'
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<'all' | 'approver' | 'supervisor' | 'unassigned'>('all')
+  const [expanded, setExpanded] = useState<string[]>([])
 
   const load = useCallback(async () => {
     try { setPeople(await adminApi.people()); setError('') } catch (e) { setError(errorOf(e, 'دریافت فهرست ممکن نشد.')) }
@@ -115,59 +118,56 @@ export default function UsersPage() {
   const known = new Set(admins.map(a => a.username))
   const orphans = supervisors.filter(s => !s.admin || !known.has(s.admin))
 
-  const card = (person: Person) => (
-    <li key={person.username} className={panel}>
-      {editing === person.username
-        ? <PersonForm initial={person} admins={admins} done={finished} cancel={() => setEditing(null)}/>
-        : <div className="grid gap-3 p-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand font-extrabold text-white">{person.name.trim().charAt(0) || '?'}</span>
-              <div className="min-w-0 flex-1"><p className="truncate font-extrabold">{person.name}{person.me && <span className={`ms-2 text-xs font-semibold ${muted}`}>(شما)</span>}</p></div>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${roleBadge[person.role]}`}>{roleLabel[person.role]}</span>
-              {person.can_edit && <button type="button" className={`${secondary} min-h-10`} onClick={() => { setNotice(''); setEditing(person.username) }}>ویرایش</button>}
-            </div>
-            <Details person={person} showPrivate={isHost}/>
-          </div>}
-    </li>)
+  const card = (person: Person, subordinateCount = 0) => {
+    const isAdmin = person.role === 'approver'
+    const isExpanded = expanded.includes(person.username)
+    const normalizedQuery = query.trim().toLocaleLowerCase()
+  const matches = (person: Person) => !normalizedQuery || [person.name, person.username, person.phone, ...person.contracts].some(value => value.toLocaleLowerCase().includes(normalizedQuery))
+  const visibleAdmins = admins.filter(a => (filter === 'all' || filter === 'approver') && matches(a))
+  const visibleSupervisors = supervisors.filter(s => (filter === 'all' || filter === 'supervisor' || (filter === 'unassigned' && s.contracts.length === 0)) && matches(s))
+  const noContractCount = supervisors.filter(s => s.contracts.length === 0).length
 
   return (
-    <div className="mx-auto max-w-[980px] space-y-5">
+    <div className="mx-auto max-w-[1180px] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold">{isHost ? 'ناظران عالی و ناظران مقیم' : 'ناظران مقیم من'}</h1>
-          <p className={`mt-1 text-sm ${muted}`}>{isHost ? 'مشخصات هر ناظر عالی را وارد کنید و ناظران مقیم را زیر نظر او قرار دهید.' : 'ناظران مقیمی که گزارش‌هایشان را شما بررسی می‌کنید.'}</p>
-        </div>
+        <div><h1 className="text-2xl font-extrabold">{isHost ? 'ناظران عالی و ناظران مقیم' : 'ناظران مقیم من'}</h1><p className={`mt-1 text-sm ${muted}`}>{isHost ? 'مدیریت ساختار نظارت و ارتباط ناظران عالی با ناظران مقیم.' : 'ناظران مقیمی که گزارش‌هایشان را شما بررسی می‌کنید.'}</p></div>
         {isHost && editing !== 'new' && <button type="button" className={primary} onClick={() => { setNotice(''); setEditing('new') }}><Icon name="plus" size={18}/>افزودن کاربر</button>}
       </div>
-
-      {notice && <Alert tone="success">{notice}</Alert>}
-      {error && <Alert tone="error">{error}</Alert>}
+      {notice && <Alert tone="success">{notice}</Alert>}{error && <Alert tone="error">{error}</Alert>}
       {editing === 'new' && <section className={panel}><PersonForm admins={admins} done={finished} cancel={() => setEditing(null)}/></section>}
       {people === null && !error && <div className={`flex items-center justify-center gap-2 py-12 text-sm ${muted}`}><Spinner/>در حال بارگیری…</div>}
-
       {people !== null && isHost && <>
-        <h2 className={`px-1 text-sm font-bold ${muted}`}>ناظران عالی</h2>
-        {admins.length === 0 && <p className={`${panel} p-6 text-center text-sm ${muted}`}>هنوز ناظر عالی ثبت نشده است. با «افزودن کاربر» شروع کنید.</p>}
-        <ul className="space-y-3">
-          {admins.flatMap(admin => {
-            const mine = supervisors.filter(s => s.admin === admin.username)
-            return [
-              card(admin),
-              ...(editing === admin.username ? [] : mine.map(s => card(s)))
-            ]
-          })}
-        </ul>
-        {orphans.length > 0 && <>
-          <h2 className={`px-1 text-sm font-bold ${muted}`}>ناظران مقیم بدون ناظر عالی</h2>
-          <Alert tone="warning">این افراد تا تعیین ناظر عالی و قرارداد نمی‌توانند گزارش ثبت کنند.</Alert>
-          <ul className="space-y-3">{orphans.map(s => card(s))}</ul>
-        </>}
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {[
+            {title:'ناظران عالی',value:admins.length,sub:'مدیران حوزه‌های نظارت'},
+            {title:'ناظران مقیم',value:supervisors.length,sub:'افراد ثبت‌شده در سامانه'},
+            {title:'بدون قرارداد',value:noContractCount,sub:'ناظر مقیم نیازمند تخصیص'},
+            {title:'کل کاربران',value:people.length,sub:'مجموع کاربران نظارتی'}
+          ].map(item => <div key={item.title} className={`${panel} p-3.5 sm:p-4`}><p className={`text-xs font-semibold ${muted}`}>{item.title}</p><p className="mt-1 text-2xl font-extrabold tabular-nums">{item.value.toLocaleString('fa-IR')}</p><p className={`mt-1 text-[11px] ${muted}`}>{item.sub}</p></div>)}
+        </div>
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+          <section className={`${panel} overflow-hidden`}>
+            <div className="border-b border-line p-4 dark:border-slate-700">
+              <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-extrabold">ساختار سلسله‌مراتب نظارت</h2><p className={`mt-1 text-xs ${muted}`}>ناظران عالی و ناظران مقیم زیرمجموعه را مدیریت کنید.</p></div><span className={`text-xs ${muted}`}>{people.length.toLocaleString('fa-IR')} کاربر</span></div>
+              <input className={`${inputStyle} mt-3`} value={query} onChange={e => setQuery(e.target.value)} placeholder="جست‌وجوی نام، نام کاربری، شماره تلفن یا قرارداد…" aria-label="جست‌وجوی کاربران"/>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {([{id:'all',label:'همه کاربران'},{id:'approver',label:'ناظران عالی'},{id:'supervisor',label:'ناظران مقیم'},{id:'unassigned',label:'بدون قرارداد'}] as const).map(item => <button key={item.id} type="button" onClick={() => setFilter(item.id)} className={`rounded-lg border px-3 py-2 text-xs font-bold transition ${filter === item.id ? 'border-brand bg-brand text-white' : 'border-line bg-transparent hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-700'}`}>{item.label}</button>)}
+                <button type="button" className={`ms-auto rounded-lg border border-line px-3 py-2 text-xs font-semibold dark:border-slate-600`} onClick={() => setExpanded(admins.map(a => a.username))}>باز کردن همه</button>
+                <button type="button" className={`rounded-lg border border-line px-3 py-2 text-xs font-semibold dark:border-slate-600`} onClick={() => setExpanded([])}>بستن همه</button>
+              </div>
+            </div>
+            <ul className="space-y-2 p-3 sm:p-4">
+              {visibleAdmins.map(a => card(a, supervisors.filter(s => s.admin === a.username).length))}
+              {visibleSupervisors.filter(s => !s.admin || !known.has(s.admin)).map(s => card(s))}
+              {filter !== 'approver' && visibleAdmins.length === 0 && visibleSupervisors.length === 0 && <li className={`py-8 text-center text-sm ${muted}`}>کاربری با این مشخصات پیدا نشد.</li>}
+              {filter === 'supervisor' && visibleSupervisors.map(s => card(s))}
+            </ul>
+          </section>
+          <aside className={`${panel} p-4`}><h3 className="font-extrabold">چیت‌شیت نظارت</h3><p className={`mt-1 text-xs ${muted}`}>خلاصه عملکرد و اطلاعات کاربر انتخاب‌شده</p><div className={`mt-3 border-t border-line pt-3 text-sm leading-7 ${muted} dark:border-slate-700`}>یک ناظر عالی را از درخت انتخاب کنید تا ناظران مقیم زیرمجموعه‌اش نمایش داده شوند. با جست‌وجو می‌توانید افراد یا قراردادها را سریع پیدا کنید.</div></aside>
+        </div>
+        {orphans.length > 0 && <Alert tone="warning">{orphans.length.toLocaleString('fa-IR')} ناظر مقیم بدون ناظر عالی هستند؛ برایشان ناظر عالی تعیین کنید.</Alert>}
       </>}
-
-      {people !== null && !isHost && <ul className="space-y-3">
-        {supervisors.length === 0 && <li className={`${panel} p-6 text-center text-sm ${muted}`}>ناظر مقیمی به شما اختصاص داده نشده است.</li>}
-        {supervisors.map(s => card(s))}
-      </ul>}
+      {people !== null && !isHost && <ul className="space-y-3">{supervisors.length === 0 && <li className={`${panel} p-6 text-center text-sm ${muted}`}>ناظر مقیمی به شما اختصاص داده نشده است.</li>}{supervisors.map(s => card(s))}</ul>}
     </div>
   )
 }
