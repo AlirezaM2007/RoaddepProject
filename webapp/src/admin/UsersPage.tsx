@@ -188,14 +188,19 @@ function TreeNode({ node, level, expanded, onToggle, selected, onSelect, query }
   </li>
 }
 
-function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
-  admins: Person[]; supervisors: Person[]; reports: ApiReport[]; contracts: ContractRow[]; onEdit: (person: Person) => void
+function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRefresh }: {
+  admins: Person[]; supervisors: Person[]; reports: ApiReport[]; contracts: ContractRow[]; onEdit: (person: Person) => void; onRefresh: () => void
 }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<TreeFilter>('all')
   const [view, setView] = useState<TreeView>('tree')
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(admins.map(a => a.username)))
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [consultants, setConsultants] = useState<import('./api').Consultant[]>([])
+  const [quickConsultantId, setQuickConsultantId] = useState('')
+  const [assigningConsultant, setAssigningConsultant] = useState(false)
+  const [assignmentMessage, setAssignmentMessage] = useState('')
+  useEffect(() => { void adminApi.consultants().then(setConsultants).catch(() => setConsultants([])) }, [])
 
   const nodes = useMemo(() => {
     const enriched = (person: Person): TreePerson => {
@@ -303,6 +308,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
           {selected.role === 'supervisor' && <div className="rounded-xl border border-line p-3 text-sm dark:border-[#38516a]">
             <p className={muted}>ناظر عالی بالادست</p><p className="mt-1 font-bold">{selected.admin_name || admins.find(a => a.username === selected.admin)?.name || 'تعیین نشده'}</p>
             <p className={`mt-3 ${muted}`}>مشاور پروژه</p><p className="mt-1 font-semibold">{selected.consultant_name || 'مشاوری تخصیص داده نشده'}</p>
+            <div className="mt-3 grid gap-2"><label className={`text-xs font-bold ${muted}`}>تخصیص سریع مشاور</label><select className={inputStyle} value={quickConsultantId} onChange={e => setQuickConsultantId(e.target.value)}><option value="">بدون مشاور</option>{consultants.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button type="button" className={secondary} disabled={assigningConsultant || quickConsultantId === (selected.consultant_id ?? '')} onClick={async () => { setAssigningConsultant(true); setAssignmentMessage(''); try { await adminApi.assignConsultant(selected.username, quickConsultantId); setAssignmentMessage('تخصیص مشاور با موفقیت ذخیره شد.'); onRefresh() } catch (e) { setAssignmentMessage(errorOf(e, 'تخصیص مشاور انجام نشد.')) } finally { setAssigningConsultant(false) } }}>{assigningConsultant ? <Spinner/> : 'ثبت تخصیص مشاور'}</button>{assignmentMessage && <p role="status" className={`text-xs ${muted}`}>{assignmentMessage}</p>}</div>
             <p className={`mt-3 ${muted}`}>قراردادهای تخصیص‌یافته</p>{selectedNode.contractInfo.length ? <ul className="mt-1 space-y-2">{selectedNode.contractInfo.map(c => <li key={c.number} className="rounded-lg bg-[#f5f8fd] p-2 dark:bg-[#192e49]"><strong>{c.number}</strong><span className="ms-2 text-xs text-muted">{c.title || c.hoza || c.axes.join('، ')}</span></li>)}</ul> : <p className="mt-1 font-semibold text-amber-700">قراردادی تخصیص داده نشده است.</p>}
             <p className={`mt-3 ${muted}`}>حوزه / محور</p><p className="mt-1 font-semibold">{selectedNode.contractInfo.map(c => c.hoza || c.axes.join('، ')).filter(Boolean).join(' · ') || 'اطلاعات حوزه ثبت نشده'}</p>
           </div>}
@@ -394,7 +400,7 @@ export default function UsersPage() {
       })()}
       {people === null && !error && <div className={`flex items-center justify-center gap-2 py-12 text-sm ${muted}`}><Spinner/>در حال بارگیری…</div>}
 
-      {people !== null && isHost && <SupervisionTree admins={admins} supervisors={supervisors} reports={reports} contracts={contracts} onEdit={person => { setNotice(''); setEditing(person.username); window.scrollTo({ top: 0, behavior: 'smooth' }) }}/>}
+      {people !== null && isHost && <SupervisionTree admins={admins} supervisors={supervisors} reports={reports} contracts={contracts} onRefresh={() => void load()} onEdit={person => { setNotice(''); setEditing(person.username); window.scrollTo({ top: 0, behavior: 'smooth' }) }}/>}
       {people !== null && !isHost && <>
         <h2 className={`px-1 text-sm font-bold ${muted}`}>ناظران مقیم</h2>
         <ul className="space-y-3">
