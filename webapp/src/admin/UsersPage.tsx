@@ -223,8 +223,8 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
         lastActivity: reportDates.length ? new Date(reportDates[reportDates.length - 1]!).toLocaleString('fa-IR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
       }
     }
-    const adminNodes = admins.map(a => { const children = supervisors.filter(s => s.admin === a.username); const usernames = new Set(children.flatMap(s => [s.username, s.name])); const adminReports = reports.filter(r => r.supervisor === a.username || r.supervisor === a.name || usernames.has(r.supervisor)); return { ...enriched(a, adminReports), children: children.map(enriched) } })
-    const orphans = supervisors.filter(s => !s.admin || !admins.some(a => a.username === s.admin)).map(enriched)
+    const adminNodes = admins.map(a => { const children = supervisors.filter(s => s.admin === a.username); const usernames = new Set(children.flatMap(s => [s.username, s.name])); const adminReports = reports.filter(r => r.supervisor === a.username || r.supervisor === a.name || usernames.has(r.supervisor)); return { ...enriched(a, adminReports), children: children.map(person => enriched(person)) } })
+    const orphans = supervisors.filter(s => !s.admin || !admins.some(a => a.username === s.admin)).map(person => enriched(person))
     return [...adminNodes, ...orphans]
   }, [admins, supervisors, reports, contracts])
 
