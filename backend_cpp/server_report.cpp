@@ -203,7 +203,7 @@ vector<string> axesFrom(const json& v) {
 json contractJson(ReportSystem& rs, const Contract& c) {
     User* s = rs.findUser(c.supervisorUsername);
     User* a = rs.adminOf(s);
-    return {{"number", c.number}, {"title", c.title}, {"axes", c.axes}, {"contractor", c.contractor}, {"consultant", c.consultant}, {"hoza", c.hoza},
+    return {{"number", c.number}, {"title", c.title}, {"axes", c.axes}, {"contractor", c.contractor}, {"consultant", c.consultant}, {"hoza", c.hoza}, {"total_asphalt_tons", c.totalAsphaltTons},
             {"supervisor", s ? s->getUsername() : ""}, {"supervisor_name", rs.supervisorNameOf(c)},
             {"admin", a ? a->getUsername() : ""}, {"admin_name", a ? a->getFullName() : ""}};
 }
@@ -717,6 +717,10 @@ int main() {
             c.contractor = jsonString(body, "contractor");
             c.consultant = jsonString(body, "consultant");
             c.hoza = jsonString(body, "hoza");
+            if (body.contains("total_asphalt_tons") && body["total_asphalt_tons"].is_number()) c.totalAsphaltTons = body["total_asphalt_tons"].get<double>();
+            else if (body.contains("total_asphalt_tons") && body["total_asphalt_tons"].is_string()) {
+                try { c.totalAsphaltTons = stod(body["total_asphalt_tons"].get<string>()); } catch (...) { c.totalAsphaltTons = 0.0; }
+            }
             c.supervisorUsername = jsonString(body, "supervisor");
             string error;
             if (!rs.SaveContract(c, create, error)) return sendError(res, errorStatus(error), error);
