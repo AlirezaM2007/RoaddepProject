@@ -124,23 +124,30 @@ function Details({ person, showPrivate }: { person: Person; showPrivate: boolean
 }
 
 type TreePerson = Person & { children: TreePerson[]; reports: ApiReport[]; contractInfo: ContractRow[]; todayCount: number; monthCount: number; pendingCount: number; lastActivity: string }
-type TreeFilter = 'all' | 'reported' | 'missing' | 'unassigned'
+type TreeFilter = 'all' | 'reported' | 'missing' | 'unassigned' | 'no-contract'
+type TreeView = 'tree' | 'table'
 
+const dateKeyInTehran = (value: Date) => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value)
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
 const localDay = (value: string) => {
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  return Number.isNaN(date.getTime()) ? '' : dateKeyInTehran(date)
 }
-const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const todayKey = () => dateKeyInTehran(new Date())
 const monthKey = () => todayKey().slice(0, 7)
+const faNumber = (value: number) => value.toLocaleString('fa-IR')
 const normalize = (value: string) => value.toLocaleLowerCase('fa').replace(/[\u200c\s]/g, '')
 
-function Stat({ label, value, hint }: { label: string; value: number; hint: string }) {
-  return <div className="group relative min-w-0 overflow-hidden rounded-2xl border border-[#dce6f3] bg-gradient-to-br from-white via-white to-[#f2f6ff] p-4 shadow-[0_8px_24px_rgba(29,66,120,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(29,66,120,0.10)] dark:border-[#294058] dark:from-[#172b46] dark:via-[#14253d] dark:to-[#1b3554]">
-    <span className="absolute -left-5 -top-7 size-20 rounded-full bg-[#dce9ff]/70 blur-2xl dark:bg-[#315b91]/30"/>
-    <p className={`relative text-xs font-semibold ${muted}`}>{label}</p>
-    <p className="relative mt-2 text-3xl font-black tabular-nums tracking-tight">{value.toLocaleString('fa-IR')}</p>
-    <p className={`relative mt-1.5 text-[11px] ${muted}`}>{hint}</p>
-  </div>
+function Stat({ label, value, hint, active, onClick, tone = 'navy' }: { label: string; value: number; hint: string; active: boolean; onClick: () => void; tone?: 'navy' | 'amber' | 'blue' }) {
+  const accent = tone === 'amber' ? 'border-r-amber-500' : tone === 'blue' ? 'border-r-blue-600' : 'border-r-[#193b66]'
+  return <button type="button" aria-pressed={active} onClick={onClick} className={`group relative min-w-0 overflow-hidden rounded-xl border border-r-[3px] ${accent} bg-white p-4 text-start shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand dark:border-[#294058] dark:bg-[#14253d] ${active ? 'ring-2 ring-brand/30 bg-[#f7faff] dark:bg-[#1b3554]' : ''}`}>
+    <p className={`text-xs font-semibold ${muted}`}>{label}</p>
+    <p className="mt-2 text-3xl font-black tabular-nums tracking-tight">{faNumber(value)}</p>
+    <p className={`mt-1.5 text-[11px] ${muted}`}>{hint}</p>
+  </button>
 }
 
 function TreeNode({ node, level, expanded, onToggle, selected, onSelect, query }: {
@@ -186,6 +193,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
 }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<TreeFilter>('all')
+  const [view, setView] = useState<TreeView>('tree')
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(admins.map(a => a.username)))
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -211,10 +219,11 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
     const q = normalize(query.trim())
     const visit = (items: TreePerson[]): TreePerson[] => items.flatMap(node => {
       const children = visit(node.children)
-      const searchable = normalize([node.name, node.username, node.admin_name, ...node.contracts, ...node.contractInfo.map(c => [c.hoza, ...c.axes].join(' '))].join(' '))
+      const searchable = normalize([node.name, node.username, node.admin_name, node.consultant_name, ...node.contracts, ...node.contractInfo.map(c => [c.hoza, c.number, c.title, c.consultant, c.contractor, ...c.axes].join(' '))].join(' '))
       const matchText = !q || searchable.includes(q)
       const isOrphan = node.role === 'supervisor' && (!node.admin || !admins.some(a => a.username === node.admin))
-      const matchFilter = filter === 'all' || (filter === 'reported' && node.todayCount > 0) || (filter === 'missing' && node.role === 'supervisor' && node.todayCount === 0) || (filter === 'unassigned' && isOrphan)
+      const hasNoContract = node.role === 'supervisor' && node.contractInfo.length === 0 && node.contracts.length === 0
+      const matchFilter = filter === 'all' || (filter === 'reported' && node.todayCount > 0) || (filter === 'missing' && node.role === 'supervisor' && node.todayCount === 0) || (filter === 'unassigned' && isOrphan) || (filter === 'no-contract' && hasNoContract)
       return (matchText && matchFilter) || children.length ? [{ ...node, children }] : []
     })
     return visit(nodes)
@@ -228,6 +237,8 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
   const visibleUsers = [ ...admins, ...supervisors ]
   const selected = visibleUsers.find(p => p.username === selectedId)
   const selectedNode = nodes.flatMap(n => [n, ...n.children]).find(n => n.username === selectedId)
+  const flatNodes = nodes.flatMap(n => [n, ...n.children])
+  const noContract = supervisors.filter(s => !contracts.some(c => c.supervisor === s.username) && s.contracts.length === 0).length
   const totalReports = reports.length
   const todayReports = reports.filter(r => localDay(r.created) === todayKey()).length
   const noReport = supervisors.filter(s => !reports.some(r => (r.supervisor === s.username || r.supervisor === s.name) && localDay(r.created) === todayKey())).length
@@ -235,21 +246,21 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
   const toggle = (id: string) => setExpanded(old => { const next = new Set(old); next.has(id) ? next.delete(id) : next.add(id); return next })
   const expandAll = () => setExpanded(new Set(allIds))
   const collapseAll = () => setExpanded(new Set())
-  const setQuickFilter = (value: TreeFilter) => setFilter(value)
+  const setQuickFilter = (value: TreeFilter) => { setFilter(value); if (value !== 'all') setView('tree'); if (value === 'unassigned' || value === 'no-contract' || value === 'missing' || value === 'reported') expandAll() }
 
   return <section className="space-y-4">
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <Stat label="ناظران عالی" value={admins.length} hint="مدیران حوزه‌های نظارت"/>
-      <Stat label="ناظران مقیم" value={supervisors.length} hint="همراه با افراد بدون ناظر"/>
-      <Stat label="گزارش‌های امروز" value={todayReports} hint="بر اساس زمان ثبت گزارش"/>
-      <Stat label="بدون گزارش امروز" value={noReport} hint="ناظر مقیم نیازمند پیگیری"/>
+      <Stat label="ناظران عالی" value={admins.length} hint="مدیران حوزه‌های نظارت" active={filter === 'all' && view === 'tree'} onClick={() => { setFilter('all'); setView('tree') }}/>
+      <Stat label="ناظران مقیم" value={supervisors.length} hint="تمام ناظران مقیم" active={false} onClick={() => { setFilter('all'); setView('table') }}/>
+      <Stat label="بدون تخصیص قرارداد" value={noContract} hint="نیازمند تعیین قرارداد" active={filter === 'no-contract'} onClick={() => setQuickFilter('no-contract')} tone="amber"/>
+      <Stat label="بدون گزارش امروز" value={noReport} hint="ناظر مقیم نیازمند پیگیری" active={filter === 'missing'} onClick={() => setQuickFilter('missing')} tone="blue"/>
     </div>
 
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 rounded-2xl border border-[#dce6f3] bg-white p-3 shadow-[0_10px_30px_rgba(25,55,100,0.06)] sm:p-5 dark:border-[#294058] dark:bg-[#14253d]">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-extrabold">ساختار سلسله‌مراتب نظارت</h2><p className={`mt-1 text-xs ${muted}`}>برای دیدن جزئیات، روی نام کاربر بزنید؛ فلش، زیرمجموعه را باز و بسته می‌کند.</p></div>
-          <span className={`text-xs ${muted}`}>{visibleUsers.length.toLocaleString('fa-IR')} کاربر · {totalReports.toLocaleString('fa-IR')} گزارش دریافتی</span>
+          <div><h2 className="font-extrabold">ساختار سلسله‌مراتب نظارت</h2><p className={`mt-1 text-xs ${muted}`}>پرونده هر کاربر با انتخاب کارت نمایش داده می‌شود.</p></div>
+          <div className="flex flex-wrap items-center gap-2"><span className={`text-xs ${muted}`}>{faNumber(visibleUsers.length)} کاربر · {faNumber(totalReports)} گزارش</span><div className="inline-flex rounded-lg border border-line p-1 dark:border-[#38516a]"><button type="button" onClick={() => setView('tree')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${view === 'tree' ? 'bg-brand text-white' : muted}`}>نمای درختی</button><button type="button" onClick={() => setView('table')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${view === 'table' ? 'bg-brand text-white' : muted}`}>نمای جدولی</button></div></div>
         </div>
         <div className="mt-4 grid gap-2">
           <label className="relative block">
@@ -257,7 +268,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
             <input className={`${inputStyle} pr-10`} value={query} onChange={e => setQuery(e.target.value)} placeholder="جست‌وجوی نام، نام کاربری، شهرستان یا محور..." aria-label="جست‌وجوی کاربران"/>
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            {([{ id: 'all', label: 'همه کاربران' }, { id: 'reported', label: 'گزارش امروز' }, { id: 'missing', label: 'بدون گزارش امروز' }, { id: 'unassigned', label: 'بدون ناظر عالی' }] as const).map(item =>
+            {([{ id: 'all', label: 'همه کاربران' }, { id: 'reported', label: 'گزارش امروز' }, { id: 'missing', label: 'بدون گزارش امروز' }, { id: 'unassigned', label: 'بدون ناظر عالی' }, { id: 'no-contract', label: 'بدون قرارداد' }] as const).map(item =>
               <button key={item.id} type="button" onClick={() => setQuickFilter(item.id)} className={`min-h-9 rounded-lg border px-3 text-xs font-bold transition-colors ${filter === item.id ? 'border-brand bg-brand text-white' : 'border-line bg-white text-muted hover:bg-[#edf3fd] dark:border-[#38516a] dark:bg-[#172b46] dark:text-[#d4e0f2]'}`}>{item.label}</button>
             )}
             <span className="flex-1"/>
@@ -266,9 +277,9 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
           </div>
         </div>
         <div className="mt-4 space-y-3">
-          {filtered.length ? <ul className="space-y-3">{filtered.map(node =>
+          {filtered.length ? view === 'tree' ? <ul className="space-y-3">{filtered.map(node =>
             <TreeNode key={node.username} node={node} level={0} expanded={expanded} onToggle={toggle} selected={selectedId} onSelect={p => setSelectedId(p.username)} query={query.trim()}/>
-          )}</ul> : <div className="rounded-xl border border-dashed border-line px-4 py-10 text-center text-sm text-muted dark:border-[#38516a]">کاربری با این جست‌وجو یا فیلتر پیدا نشد.</div>}
+          )}</ul> : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-right text-sm"><thead className="bg-[#f5f8fd] text-xs text-muted dark:bg-[#192e49]"><tr><th className="p-3">ناظر مقیم</th><th className="p-3">ناظر عالی</th><th className="p-3">مشاور</th><th className="p-3">قرارداد</th><th className="p-3">گزارش امروز</th><th className="p-3">عملیات</th></tr></thead><tbody>{flatNodes.filter(n => n.role === 'supervisor').filter(n => { const q = normalize(query.trim()); const ok = filter === 'all' || (filter === 'reported' && n.todayCount > 0) || (filter === 'missing' && n.todayCount === 0) || (filter === 'unassigned' && (!n.admin || !admins.some(a => a.username === n.admin))) || (filter === 'no-contract' && n.contractInfo.length === 0 && n.contracts.length === 0); return ok && (!q || normalize([n.name,n.username,n.admin_name,n.consultant_name,...n.contracts].join(' ')).includes(q)) }).map(n => <tr key={n.username} className={`border-t border-line dark:border-[#294058] ${selectedId === n.username ? 'bg-[#f1f6ff] dark:bg-[#1b3554]' : ''}`}><td className="p-3 font-bold">{n.name}</td><td className="p-3">{n.admin_name || admins.find(a => a.username === n.admin)?.name || 'تعیین نشده'}</td><td className="p-3">{n.consultant_name || 'ثبت نشده'}</td><td className="p-3">{faNumber(n.contractInfo.length || n.contracts.length)}</td><td className="p-3">{n.todayCount ? <span className="text-emerald-700">{faNumber(n.todayCount)} گزارش</span> : <span className="text-amber-700">بدون گزارش</span>}</td><td className="p-3"><button type="button" className={secondary} onClick={() => setSelectedId(n.username)}>پرونده</button></td></tr>)}</tbody></table></div> : <div className="rounded-xl border border-dashed border-line px-4 py-10 text-center text-sm text-muted dark:border-[#38516a]">کاربری با این جست‌وجو یا فیلتر پیدا نشد.</div>}
         </div>
         <div className={`mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-3 text-[11px] ${muted} dark:border-[#294058]`}>
           <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-emerald-500"/>گزارش ثبت‌شده امروز</span>
@@ -278,7 +289,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
       </div>
 
       <aside className="min-w-0 overflow-hidden rounded-2xl border border-[#dce6f3] bg-white shadow-[0_10px_30px_rgba(25,55,100,0.06)] xl:sticky xl:top-24 dark:border-[#294058] dark:bg-[#14253d]">
-        <div className="border-b border-[#e5edf7] bg-gradient-to-l from-[#edf4ff] to-white p-4 dark:border-[#294058] dark:from-[#1d3a5e] dark:to-[#14253d]"><h2 className="font-extrabold">چیت‌شیت نظارت</h2><p className={`mt-1 text-xs ${muted}`}>خلاصه عملکرد و اطلاعات کاربر انتخاب‌شده</p></div>
+        <div className="border-b border-[#e5edf7] bg-gradient-to-l from-[#edf4ff] to-white p-4 dark:border-[#294058] dark:from-[#1d3a5e] dark:to-[#14253d]"><h2 className="font-extrabold">پرونده نظارتی کاربر</h2><p className={`mt-1 text-xs ${muted}`}>مشخصات، مسئولیت‌ها و عملکرد گزارش‌دهی</div>
         {!selected || !selectedNode ? <div className={`p-5 text-sm leading-7 ${muted}`}>یک ناظر عالی یا ناظر مقیم را از درخت انتخاب کنید تا مشخصات، حوزه فعالیت و آمار گزارش‌های او اینجا نمایش داده شود.</div> : <div className="space-y-4 p-4">
           <div className="flex items-center gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#eaf1ff] text-lg font-extrabold text-[#2459b9] dark:bg-[#203b60] dark:text-[#b9d2ff]">{selected.name.trim().charAt(0) || '?'}</span>
@@ -291,9 +302,11 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit }: {
           </div>
           {selected.role === 'supervisor' && <div className="rounded-xl border border-line p-3 text-sm dark:border-[#38516a]">
             <p className={muted}>ناظر عالی بالادست</p><p className="mt-1 font-bold">{selected.admin_name || admins.find(a => a.username === selected.admin)?.name || 'تعیین نشده'}</p>
-            <p className={`mt-3 ${muted}`}>حوزه / محور</p>
-            <p className="mt-1 font-semibold">{selectedNode.contractInfo.map(c => c.hoza || c.axes.join('، ')).filter(Boolean).join(' · ') || 'اطلاعات حوزه ثبت نشده'}</p>
+            <p className={`mt-3 ${muted}`}>مشاور پروژه</p><p className="mt-1 font-semibold">{selected.consultant_name || 'مشاوری تخصیص داده نشده'}</p>
+            <p className={`mt-3 ${muted}`}>قراردادهای تخصیص‌یافته</p>{selectedNode.contractInfo.length ? <ul className="mt-1 space-y-2">{selectedNode.contractInfo.map(c => <li key={c.number} className="rounded-lg bg-[#f5f8fd] p-2 dark:bg-[#192e49]"><strong>{c.number}</strong><span className="ms-2 text-xs text-muted">{c.title || c.hoza || c.axes.join('، ')}</span></li>)}</ul> : <p className="mt-1 font-semibold text-amber-700">قراردادی تخصیص داده نشده است.</p>}
+            <p className={`mt-3 ${muted}`}>حوزه / محور</p><p className="mt-1 font-semibold">{selectedNode.contractInfo.map(c => c.hoza || c.axes.join('، ')).filter(Boolean).join(' · ') || 'اطلاعات حوزه ثبت نشده'}</p>
           </div>}
+          <div className="rounded-xl border border-line p-3 text-sm dark:border-[#38516a]"><p className="font-bold">آخرین گزارش‌ها</p>{selectedNode.reports.length ? <ul className="mt-2 space-y-2">{[...selectedNode.reports].sort((a,b) => new Date(b.created).getTime() - new Date(a.created).getTime()).slice(0,3).map((r,i) => <li key={`${r.created}-${i}`} className="flex items-center justify-between gap-2 border-b border-line pb-2 last:border-0 dark:border-[#294058]"><span className="min-w-0 truncate">{r.created ? new Date(r.created).toLocaleString('fa-IR',{timeZone:'Asia/Tehran',dateStyle:'short',timeStyle:'short'}) : 'بدون تاریخ'}</span><span className="shrink-0 text-xs text-muted">{r.status === 'pending' ? 'در انتظار بررسی' : r.status === 'approved' ? 'تأییدشده' : r.status === 'rejected' ? 'ردشده' : r.status}</span></li>)}</ul> : <p className={`mt-2 text-xs ${muted}`}>گزارشی برای نمایش وجود ندارد.</p>}</div>
           <div className="flex flex-wrap gap-2">
             {selected.can_edit && <button type="button" className={`${primary} flex-1`} onClick={() => onEdit(selected)}><Icon name="user" size={16}/>ویرایش مشخصات</button>}
             <button type="button" className={`${secondary} flex-1`} onClick={() => setSelectedId(null)}>بستن جزئیات</button>
