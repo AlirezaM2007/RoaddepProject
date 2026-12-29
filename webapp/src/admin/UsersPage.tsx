@@ -123,7 +123,7 @@ export default function UsersPage() {
     const isExpanded = expanded.includes(person.username)
     const children = isAdmin ? supervisors.filter(s => s.admin === person.username) : []
     return (
-      <li key={person.username} className={\`\${panel} overflow-hidden transition-shadow hover:shadow-md\`}>
+      <li key={person.username} className={`${panel} overflow-hidden transition-shadow hover:shadow-md`}>
         {editing === person.username
           ? <PersonForm initial={person} admins={admins} done={finished} cancel={() => setEditing(null)}/>
           : <div className="flex min-h-[76px] items-center gap-3 px-3 py-3 sm:px-4">
@@ -133,20 +133,20 @@ export default function UsersPage() {
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-base font-extrabold text-brand dark:bg-blue-400/15 dark:text-blue-200">{person.name.trim().charAt(0) || '?'}</span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="truncate text-sm font-extrabold">{person.name}{person.me && <span className={\`\${muted} ms-2 text-xs font-normal\`}>(شما)</span>}</p>
-                  <span className={\`rounded-full px-2.5 py-1 text-[10px] font-bold \${roleBadge[person.role]}\`}>{roleLabel[person.role]}</span>
+                  <p className="truncate text-sm font-extrabold">{person.name}{person.me && <span className={`${muted} ms-2 text-xs font-normal`}>(شما)</span>}</p>
+                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${roleBadge[person.role]}`}>{roleLabel[person.role]}</span>
                 </div>
-                <p className={\`mt-1 text-xs \${muted}\`}>{isAdmin ? \`\${subordinateCount.toLocaleString('fa-IR')} ناظر مقیم زیرمجموعه\` : person.contracts.length ? \`\${person.contracts.length.toLocaleString('fa-IR')} قرارداد تخصیص‌یافته\` : 'بدون قرارداد تخصیص‌یافته'}</p>
+                <p className={`mt-1 text-xs ${muted}`}>{isAdmin ? `${subordinateCount.toLocaleString('fa-IR')} ناظر مقیم زیرمجموعه` : person.contracts.length ? `${person.contracts.length.toLocaleString('fa-IR')} قرارداد تخصیص‌یافته` : 'بدون قرارداد تخصیص‌یافته'}</p>
               </div>
-              {person.can_edit && <button type="button" className={\`\${secondary} min-h-9 shrink-0 px-3 text-xs\`} onClick={() => { setNotice(''); setEditing(person.username) }}>ویرایش</button>}
+              {person.can_edit && <button type="button" className={`${secondary} min-h-9 shrink-0 px-3 text-xs`} onClick={() => { setNotice(''); setEditing(person.username) }}>ویرایش</button>}
             </div>}
         {!isAdmin && editing !== person.username && <div className="border-t border-line/70 bg-slate-50/60 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/20"><Details person={person} showPrivate={isHost}/></div>}
         {isAdmin && isExpanded && <div className="border-t border-line/70 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/30">
           {children.length ? <div className="grid gap-2 sm:grid-cols-2">{children.map(s => <div key={s.username} className="flex items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800">
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200">{s.name.trim().charAt(0) || '?'}</span>
-            <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold">{s.name}</p><p className={\`mt-1 truncate text-[11px] \${muted}\`}>{s.contracts.length ? \`\${s.contracts.length} قرارداد\` : 'بدون قرارداد'}</p></div>
-            {s.can_edit && <button type="button" className={\`\${secondary} min-h-8 px-2 text-[11px]\`} onClick={() => { setNotice(''); setEditing(s.username) }}>ویرایش</button>}
-          </div>)}</div> : <p className={\`py-3 text-center text-xs \${muted}\`}>هنوز ناظر مقیمی به این ناظر عالی اختصاص داده نشده است.</p>}
+            <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold">{s.name}</p><p className={`mt-1 truncate text-[11px] ${muted}`}>{s.contracts.length ? `${s.contracts.length} قرارداد` : 'بدون قرارداد'}</p></div>
+            {s.can_edit && <button type="button" className={`${secondary} min-h-8 px-2 text-[11px]`} onClick={() => { setNotice(''); setEditing(s.username) }}>ویرایش</button>}
+          </div>)}</div> : <p className={`py-3 text-center text-xs ${muted}`}>هنوز ناظر مقیمی به این ناظر عالی اختصاص داده نشده است.</p>}
         </div>}
       </li>
     )
