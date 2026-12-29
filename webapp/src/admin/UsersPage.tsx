@@ -257,8 +257,8 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
 
   return <section className="space-y-4">
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <Stat label="ناظران عالی" value={admins.length} hint="مدیران حوزه‌های نظارت" active={filter === 'admins'} onClick={() => setQuickFilter('admins')/>
-      <Stat label="ناظران مقیم" value={supervisors.length} hint="تمام ناظران مقیم" active={filter === 'supervisors'} onClick={() => setQuickFilter('supervisors')/>
+      <Stat label="ناظران عالی" value={admins.length} hint="مدیران حوزه‌های نظارت" active={filter === 'admins'} onClick={() => setQuickFilter('admins')}/>
+      <Stat label="ناظران مقیم" value={supervisors.length} hint="تمام ناظران مقیم" active={filter === 'supervisors'} onClick={() => setQuickFilter('supervisors')}/>
       <Stat label="بدون تخصیص قرارداد" value={noContract} hint="نیازمند تعیین قرارداد" active={filter === 'no-contract'} onClick={() => setQuickFilter('no-contract')} tone="amber"/>
       <Stat label="بدون گزارش امروز" value={noReport} hint="ناظر مقیم نیازمند پیگیری" active={filter === 'missing'} onClick={() => setQuickFilter('missing')} tone="blue"/>
     </div>
