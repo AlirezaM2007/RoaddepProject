@@ -14,8 +14,8 @@ const errorOf = (e: unknown, fallback: string) => e instanceof ApiError ? e.mess
 function ContractForm({ initial, supervisors, admins, done, cancel }: { initial?: ContractRow; supervisors: Person[]; admins: Person[]; done: (message: string) => void; cancel: () => void }) {
   const editing = initial !== undefined
   const [f, setF] = useState<ContractInput>(initial
-    ? { number: initial.number, title: initial.title, axes: initial.axes.join('\n'), contractor: initial.contractor, consultant: initial.consultant, hoza: initial.hoza, supervisor: initial.supervisor }
-    : { number: '', title: '', axes: '', contractor: '', consultant: '', hoza: '', supervisor: '' })
+    ? { number: initial.number, title: initial.title, axes: initial.axes.join('\n'), contractor: initial.contractor, consultant: initial.consultant, hoza: initial.hoza, supervisor: initial.supervisor, total_asphalt_tons: String(initial.total_asphalt_tons ?? 0) }
+    : { number: '', title: '', axes: '', contractor: '', consultant: '', hoza: '', supervisor: '', total_asphalt_tons: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (key: keyof ContractInput, value: string) => setF(old => ({ ...old, [key]: value }))
@@ -28,8 +28,10 @@ function ContractForm({ initial, supervisors, admins, done, cancel }: { initial?
     if (!f.number.trim()) { setError('شماره قرارداد را وارد کنید.'); return }
     if (!f.title.trim()) { setError('نوع یا عنوان قرارداد را وارد کنید.'); return }
     if (!f.axes.trim()) { setError('حداقل یک محور وارد کنید.'); return }
+    const asphaltTons = Number(toEn(f.total_asphalt_tons).replace(/,/g, '').trim())
+    if (!f.total_asphalt_tons.trim() || !Number.isFinite(asphaltTons) || asphaltTons <= 0) { setError('مقدار کل آسفالت قرارداد را به تن و بیشتر از صفر وارد کنید.'); return }
     setBusy(true); setError('')
-    const body = { ...f, number: toEn(f.number).trim() }
+    const body = { ...f, number: toEn(f.number).trim(), total_asphalt_tons: String(asphaltTons) }
     try {
       if (editing) await adminApi.updateContract(body); else await adminApi.createContract(body)
       done(editing ? 'قرارداد ذخیره شد.' : 'قرارداد ثبت شد.')
@@ -49,6 +51,10 @@ function ContractForm({ initial, supervisors, admins, done, cancel }: { initial?
       </div>
       <label className={label}>محور (هر محور در یک خط)
         <textarea rows={2} className={inputStyle} value={f.axes} placeholder="نیشابور - باغچه" onChange={e => set('axes', e.target.value)}/>
+      </label>
+      <label className={label}>مقدار کل آسفالت قرارداد (تن)
+        <input dir="ltr" inputMode="decimal" type="number" min="0.01" step="0.01" className={inputStyle} value={f.total_asphalt_tons} placeholder="مثلاً 12500" onChange={e => set('total_asphalt_tons', e.target.value)}/>
+        <span className={`text-xs font-normal ${muted}`}>مقدار کل آسفالت مصوب/پیش‌بینی‌شده برای این قرارداد</span>
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className={label}>پیمانکار<input className={inputStyle} value={f.contractor} maxLength={120} placeholder="مثلاً شرکت قدرت ایمان کویر" onChange={e => set('contractor', e.target.value)}/></label>
@@ -136,6 +142,7 @@ export default function ContractsPage() {
                 </div>
                 <dl className={`grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 ${muted}`}>
                   <div><dt className="font-bold">محور</dt><dd>{c.axes.join('، ')}</dd></div>
+                  <div><dt className="font-bold">مقدار کل آسفالت قرارداد</dt><dd className="font-bold text-brand dark:text-[#9fc7ff]">{new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(c.total_asphalt_tons)} تن</dd></div>
                   <div><dt className="font-bold">پیمانکار</dt><dd>{c.contractor || '—'}</dd></div>
                   <div><dt className="font-bold">مشاور</dt><dd>{c.consultant || '—'}</dd></div>
                   <div><dt className="font-bold">ناظر مقیم</dt><dd>{c.supervisor_name || 'تعیین نشده'}</dd></div>
