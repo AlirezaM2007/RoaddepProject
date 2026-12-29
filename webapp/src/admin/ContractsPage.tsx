@@ -143,6 +143,21 @@ export default function ContractsPage() {
                 <dl className={`grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 ${muted}`}>
                   <div><dt className="font-bold">محور</dt><dd>{c.axes.join('، ')}</dd></div>
                   <div><dt className="font-bold">مقدار کل آسفالت قرارداد</dt><dd className="font-bold text-brand dark:text-[#9fc7ff]">{new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(c.total_asphalt_tons)} تن</dd></div>
+                  <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <dt className="font-bold">مصرف آسفالت قرارداد</dt>
+                        <dd className="mt-1 text-xs">مصرف‌شده: {new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(c.consumed_asphalt_tons ?? 0)} از {new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(c.total_asphalt_tons)} تن</dd>
+                      </div>
+                      <strong className={c.over_limit ? 'text-red-600 dark:text-red-400' : 'text-brand dark:text-[#9fc7ff]'}>
+                        {c.over_limit ? 'بیش از ۱۲۵٪' : `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(c.consumption_percent ?? 0)}٪`}
+                      </strong>
+                    </div>
+                    <div className="mt-3 h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" role="progressbar" aria-valuemin={0} aria-valuemax={125} aria-valuenow={Math.min(c.consumption_percent ?? 0, 125)} aria-label="درصد مصرف آسفالت قرارداد">
+                      <div className={`h-full rounded-full transition-all duration-500 ${c.over_limit ? 'bg-red-500' : (c.consumption_percent ?? 0) >= 100 ? 'bg-amber-500' : 'bg-blue-600'}`} style={{ width: `${Math.min(Math.max(c.consumption_percent ?? 0, 0), 125) / 125 * 100}%` }}/>
+                    </div>
+                    {c.over_limit && <p role="alert" className="mt-2 text-sm font-bold text-red-600 dark:text-red-400">هشدار: مقدار آسفالت مصرفی این قرارداد بیش از ۱۲۵ درصد سهم تعیین‌شده است؛ لطفاً میزان مصرف را بررسی کنید.</p>}
+                  </div>
                   <div><dt className="font-bold">پیمانکار</dt><dd>{c.contractor || '—'}</dd></div>
                   <div><dt className="font-bold">مشاور</dt><dd>{c.consultant || '—'}</dd></div>
                   <div><dt className="font-bold">ناظر مقیم</dt><dd>{c.supervisor_name || 'تعیین نشده'}</dd></div>
