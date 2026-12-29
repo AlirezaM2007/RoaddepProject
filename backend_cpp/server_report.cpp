@@ -531,6 +531,104 @@ int main() {
         sendJson(res, 200, out);
     });
 
+    // ---------- asphalt consumption analytics: approved activity tons only ----------
+    server.Get("/api/analytics/asphalt", [&](const httplib::Request& req, httplib::Response& res) {
+        lock_guard<mutex> lock(appMutex);
+        User* u = authenticate(rs, req, res);
+        if (!u) return;
+
+        string period = req.has_param("range") ? req.get_param_value("range") : "monthly";
+        int bucketCount = 30;
+        bool daily = true;
+        if (period == "weekly") bucketCount = 7;
+        else if (period == "monthly") bucketCount = 30;
+        else if (period == "6months") { bucketCount = 6; daily = false; }
+        else if (period == "yearly") { bucketCount = 12; daily = false; }
+        else return sendError(res, 400, "Invalid analytics range");
+
+        time_t now = time(nullptr);
+        tm localNow = *localtime(&now);
+        char todayBuffer[11] = {};
+        strftime(todayBuffer, sizeof(todayBuffer), "%Y-%m-%d", &localNow);
+        string today(todayBuffer);
+
+        vector<string> bucketKeys;
+        for (int i = bucketCount - 1; i >= 0; --i) {
+            tm cursor = localNow;
+            if (daily) cursor.tm_mday -= i;
+            else { cursor.tm_mday = 1; cursor.tm_mon -= i; }
+            mktime(&cursor);
+            char key[11] = {};
+            strftime(key, sizeof(key), daily ? "%Y-%m-%d" : "%Y-%m", &cursor);
+            bucketKeys.push_back(key);
+        }
+        string firstDate = daily ? bucketKeys.front() : bucketKeys.front() + "-01";
+        map<string, double> seriesTotals;
+        for (const string& key : bucketKeys) seriesTotals[key] = 0.0;
+
+        map<string, double> contractTotals, axisTotals;
+        map<string, string> contractNames, contractAxes;
+        set<string> usedContracts;
+        const vector<Report>& all = rs.getReports();
+        for (const Report& report : all) {
+            bool canViewReport = u->isHost() ||
+                (u->getRole() == "APPROVER" && rs.isUnderAdmin(report, u)) ||
+                (u->getRole() == "SUPERVISOR" && report.getSender() == u->getUsername());
+            if (report.getStatus() != "APPROVED" || !canViewReport) continue;
+            const string created = report.getCreatedAt();
+            if (created.size() < 10) continue;
+            const string date = created.substr(0, 10);
+            if (date < firstDate || date > today) continue;
+            const string bucket = daily ? date : date.substr(0, 7);
+            if (seriesTotals.find(bucket) == seriesTotals.end()) continue;
+
+            Contract* contract = rs.findContract(report.getContract());
+            string contractName = contract && !contract->title.empty()
+                ? contract->title + " · " + report.getContract()
+                : "قرارداد " + report.getContract();
+            string axes;
+            if (contract) {
+                for (size_t i = 0; i < contract->axes.size(); ++i)
+                    axes += (i ? "، " : "") + contract->axes[i];
+            }
+            contractNames[report.getContract()] = contractName;
+            contractAxes[report.getContract()] = axes;
+
+            double reportTons = 0.0;
+            for (const Activity& activity : report.getActivities()) {
+                if (!activity.getTons().has_value()) continue;
+                double value = activity.getTons().value();
+                if (!isfinite(value) || value <= 0) continue;
+                reportTons += value;
+                string axis = trimText(activity.getAxis());
+                if (!axis.empty()) axisTotals[axis] += value;
+            }
+            if (reportTons <= 0) continue;
+            seriesTotals[bucket] += reportTons;
+            contractTotals[report.getContract()] += reportTons;
+            usedContracts.insert(report.getContract());
+        }
+
+        json series = json::array();
+        double totalTons = 0.0;
+        for (const string& key : bucketKeys) {
+            double value = seriesTotals[key];
+            totalTons += value;
+            series.push_back({{"label", key}, {"tons", value}});
+        }
+        json byContract = json::array();
+        for (const auto& item : contractTotals) {
+            byContract.push_back({{"id", item.first}, {"name", contractNames[item.first]},
+                                  {"axis", contractAxes[item.first]}, {"tons", item.second}});
+        }
+        json byAxis = json::array();
+        for (const auto& item : axisTotals)
+            byAxis.push_back({{"id", item.first}, {"name", item.first}, {"tons", item.second}});
+
+        sendJson(res, 200, {{"totalTons", totalTons}, {"contractsCount", usedContracts.size()},
+                            {"series", series}, {"byContract", byContract}, {"byAxis", byAxis}});
+    });
+
     server.Post("/api/cancel", [&](const httplib::Request& req, httplib::Response& res) {
         lock_guard<mutex> lock(appMutex);
         User* u = authenticate(rs, req, res);
