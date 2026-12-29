@@ -200,10 +200,26 @@ vector<string> axesFrom(const json& v) {
     return out;
 }
 
-json contractJson(ReportSystem& rs, const Contract& c) {
+json contractJson(ReportSystem& rs, const Contract& c, User* viewer) {
     User* s = rs.findUser(c.supervisorUsername);
     User* a = rs.adminOf(s);
+    double consumedTons = 0.0;
+    for (const Report& report : rs.getReports()) {
+        if (report.getContract() != c.number || report.getStatus() != "APPROVED") continue;
+        bool canViewReport = viewer && (viewer->isHost() ||
+            (viewer->getRole() == "APPROVER" && rs.isUnderAdmin(report, viewer)) ||
+            (viewer->getRole() == "SUPERVISOR" && report.getSender() == viewer->getUsername()));
+        if (!canViewReport) continue;
+        for (const Activity& activity : report.getActivities()) {
+            if (!activity.getTons().has_value()) continue;
+            double value = activity.getTons().value();
+            if (isfinite(value) && value > 0) consumedTons += value;
+        }
+    }
+    double percent = c.totalAsphaltTons > 0 ? consumedTons / c.totalAsphaltTons * 100.0 : 0.0;
     return {{"number", c.number}, {"date", c.date}, {"title", c.title}, {"axes", c.axes}, {"contractor", c.contractor}, {"consultant", c.consultant}, {"consultant_id", c.consultantId}, {"hoza", c.hoza},
+            {"total_asphalt_tons", c.totalAsphaltTons}, {"consumed_asphalt_tons", consumedTons},
+            {"consumption_percent", percent}, {"over_limit", percent > 125.0},
             {"supervisor", s ? s->getUsername() : ""}, {"supervisor_name", rs.supervisorNameOf(c)},
             {"admin", a ? a->getUsername() : ""}, {"admin_name", a ? a->getFullName() : ""}};
 }
@@ -683,7 +699,7 @@ int main() {
         User* u = authenticate(rs, req, res);
         if (!u) return;
         json out = json::array();
-        for (Contract* c : rs.contractsFor(u)) out.push_back(contractJson(rs, *c));
+        for (Contract* c : rs.contractsFor(u)) out.push_back(contractJson(rs, *c, u));
         sendJson(res, 200, out);
     });
 
