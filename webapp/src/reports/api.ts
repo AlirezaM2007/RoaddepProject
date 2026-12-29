@@ -33,12 +33,21 @@ export type Meta = {
   sides: string[]; lines: string[]
 }
 
+export type AsphaltAnalyticsData = {
+  totalTons: number
+  contractsCount: number
+  series: { label: string; tons: number }[]
+  byContract: { id: string; name: string; axis: string; tons: number }[]
+  byAxis: { id: string; name: string; tons: number }[]
+}
+
 export type ReportPayload = Record<string, unknown>
 export type SubmitResult = { ok: boolean; sid: number | null; errors: string[]; warnings: string[] }
 
 export const reportsApi = {
   meta: () => request<Meta>('GET', '/api/meta'),
   list: (scope: 'mine' | 'all' | 'pending') => request<ApiReport[]>('GET', `/api/reports?scope=${scope}`),
+  asphaltAnalytics: (range: 'weekly' | 'monthly' | '6months' | 'yearly') => request<AsphaltAnalyticsData>('GET', `/api/analytics/asphalt?range=${range}`),
   submit: (payload: ReportPayload) => request<SubmitResult>('POST', '/api/report', payload),
   submitWithFiles: async (payload: ReportPayload, files: File[]) => {
     const form = new FormData()
