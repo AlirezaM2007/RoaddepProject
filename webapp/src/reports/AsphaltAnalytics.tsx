@@ -27,12 +27,17 @@ function tons(value: number) {
 }
 
 function chartLabel(value: string, range: Range) {
-  if (range === 'weekly' || range === 'monthly') {
-    const date = new Date(value + 'T12:00:00')
-    return new Intl.DateTimeFormat('fa-IR', { day: 'numeric', month: 'short' }).format(date)
-  }
-  const date = new Date(value + '-01T12:00:00')
-  return new Intl.DateTimeFormat('fa-IR', { month: 'short', year: '2-digit' }).format(date)
+  const parts = value.split('-').map(Number)
+  const valid = parts.length >= 2 && parts.every(Number.isFinite) && parts[0] >= 1900 && parts[1] >= 1 && parts[1] <= 12
+  if (!valid) return value || '—'
+  const date = range === 'weekly' || range === 'monthly'
+    ? new Date(parts[0], parts[1] - 1, parts[2] || 1, 12)
+    : new Date(parts[0], parts[1] - 1, 1, 12)
+  if (Number.isNaN(date.getTime())) return value || '—'
+  const options: Intl.DateTimeFormatOptions = range === 'weekly' || range === 'monthly'
+    ? { day: 'numeric', month: 'short' }
+    : { month: 'short', year: '2-digit' }
+  return new Intl.DateTimeFormat('fa-IR', options).format(date)
 }
 
 export default function AsphaltAnalytics() {
