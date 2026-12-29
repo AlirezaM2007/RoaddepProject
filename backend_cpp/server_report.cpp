@@ -542,7 +542,10 @@ int main() {
         set<string> usedContracts;
         const vector<Report>& all = rs.getReports();
         for (const Report& report : all) {
-            if (report.getStatus() != "APPROVED" || !rs.isUnderAdmin(report, u)) continue;
+            bool canViewReport = u->isHost() ||
+                (u->getRole() == "APPROVER" && rs.isUnderAdmin(report, u)) ||
+                (u->getRole() == "SUPERVISOR" && report.getSender() == u->getUsername());
+            if (report.getStatus() != "APPROVED" || !canViewReport) continue;
             const string created = report.getCreatedAt();
             if (created.size() < 10) continue;
             const string date = created.substr(0, 10);
