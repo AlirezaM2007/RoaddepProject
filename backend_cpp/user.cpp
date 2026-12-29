@@ -1562,7 +1562,7 @@ bool ReportSystem::SaveContract(Contract c, bool create, string& error){
         error = "At least one axis is required";
         return false;
     }
-    if (!isfinite(c.totalAsphaltTons) || c.totalAsphaltTons <= 0) {
+    if (!isfinite(c.totalAsphaltTons) || c.totalAsphaltTons < 0 || (create && c.totalAsphaltTons <= 0)) {
         error = "Invalid total asphalt tons";
         return false;
     }
