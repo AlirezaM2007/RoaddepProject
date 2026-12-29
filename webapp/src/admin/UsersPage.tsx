@@ -124,7 +124,7 @@ function Details({ person, showPrivate }: { person: Person; showPrivate: boolean
 }
 
 type TreePerson = Person & { children: TreePerson[]; reports: ApiReport[]; contractInfo: ContractRow[]; todayCount: number; monthCount: number; pendingCount: number; lastActivity: string }
-type TreeFilter = 'all' | 'reported' | 'missing' | 'unassigned' | 'no-contract'
+type TreeFilter = 'all' | 'admins' | 'supervisors' | 'reported' | 'missing' | 'unassigned' | 'no-contract'
 type TreeView = 'tree' | 'table'
 
 const dateKeyInTehran = (value: Date) => {
@@ -228,7 +228,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
       const matchText = !q || searchable.includes(q)
       const isOrphan = node.role === 'supervisor' && (!node.admin || !admins.some(a => a.username === node.admin))
       const hasNoContract = node.role === 'supervisor' && node.contractInfo.length === 0 && node.contracts.length === 0
-      const matchFilter = filter === 'all' || (filter === 'reported' && node.todayCount > 0) || (filter === 'missing' && node.role === 'supervisor' && node.todayCount === 0) || (filter === 'unassigned' && isOrphan) || (filter === 'no-contract' && hasNoContract)
+      const matchFilter = filter === 'all' || (filter === 'admins' && node.role === 'approver') || (filter === 'supervisors' && node.role === 'supervisor') || (filter === 'reported' && node.todayCount > 0) || (filter === 'missing' && node.role === 'supervisor' && node.todayCount === 0) || (filter === 'unassigned' && isOrphan) || (filter === 'no-contract' && hasNoContract)
       return (matchText && matchFilter) || children.length ? [{ ...node, children }] : []
     })
     return visit(nodes)
@@ -256,8 +256,8 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
 
   return <section className="space-y-4">
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <Stat label="ناظران عالی" value={admins.length} hint="مدیران حوزه‌های نظارت" active={filter === 'all' && view === 'tree'} onClick={() => { setFilter('all'); setView('tree') }}/>
-      <Stat label="ناظران مقیم" value={supervisors.length} hint="تمام ناظران مقیم" active={false} onClick={() => { setFilter('all'); setView('table') }}/>
+      <Stat label="ناظران عالی" value={admins.length} hint="مدیران حوزه‌های نظارت" active={filter === 'admins'} onClick={() => setQuickFilter('admins')/>
+      <Stat label="ناظران مقیم" value={supervisors.length} hint="تمام ناظران مقیم" active={filter === 'supervisors'} onClick={() => setQuickFilter('supervisors')/>
       <Stat label="بدون تخصیص قرارداد" value={noContract} hint="نیازمند تعیین قرارداد" active={filter === 'no-contract'} onClick={() => setQuickFilter('no-contract')} tone="amber"/>
       <Stat label="بدون گزارش امروز" value={noReport} hint="ناظر مقیم نیازمند پیگیری" active={filter === 'missing'} onClick={() => setQuickFilter('missing')} tone="blue"/>
     </div>
@@ -274,7 +274,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
             <input className={`${inputStyle} pr-10`} value={query} onChange={e => setQuery(e.target.value)} placeholder="جست‌وجوی نام، نام کاربری، شهرستان یا محور..." aria-label="جست‌وجوی کاربران"/>
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            {([{ id: 'all', label: 'همه کاربران' }, { id: 'reported', label: 'گزارش امروز' }, { id: 'missing', label: 'بدون گزارش امروز' }, { id: 'unassigned', label: 'بدون ناظر عالی' }, { id: 'no-contract', label: 'بدون قرارداد' }] as const).map(item =>
+            {([{ id: 'all', label: 'همه کاربران' }, { id: 'admins', label: 'ناظران عالی' }, { id: 'supervisors', label: 'ناظران مقیم' }, { id: 'reported', label: 'گزارش امروز' }, { id: 'missing', label: 'بدون گزارش امروز' }, { id: 'unassigned', label: 'بدون ناظر عالی' }, { id: 'no-contract', label: 'بدون قرارداد' }] as const).map(item =>
               <button key={item.id} type="button" onClick={() => setQuickFilter(item.id)} className={`min-h-9 rounded-lg border px-3 text-xs font-bold transition-colors ${filter === item.id ? 'border-brand bg-brand text-white' : 'border-line bg-white text-muted hover:bg-[#edf3fd] dark:border-[#38516a] dark:bg-[#172b46] dark:text-[#d4e0f2]'}`}>{item.label}</button>
             )}
             <span className="flex-1"/>
@@ -285,7 +285,7 @@ function SupervisionTree({ admins, supervisors, reports, contracts, onEdit, onRe
         <div className="mt-4 space-y-3">
           {filtered.length ? view === 'tree' ? <ul className="space-y-3">{filtered.map(node =>
             <TreeNode key={node.username} node={node} level={0} expanded={expanded} onToggle={toggle} selected={selectedId} onSelect={p => setSelectedId(p.username)} query={query.trim()}/>
-          )}</ul> : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-right text-sm"><thead className="bg-[#f5f8fd] text-xs text-muted dark:bg-[#192e49]"><tr><th className="p-3">ناظر مقیم</th><th className="p-3">ناظر عالی</th><th className="p-3">مشاور</th><th className="p-3">قرارداد</th><th className="p-3">گزارش امروز</th><th className="p-3">عملیات</th></tr></thead><tbody>{flatNodes.filter(n => n.role === 'supervisor').filter(n => { const q = normalize(query.trim()); const ok = filter === 'all' || (filter === 'reported' && n.todayCount > 0) || (filter === 'missing' && n.todayCount === 0) || (filter === 'unassigned' && (!n.admin || !admins.some(a => a.username === n.admin))) || (filter === 'no-contract' && n.contractInfo.length === 0 && n.contracts.length === 0); return ok && (!q || normalize([n.name,n.username,n.admin_name,n.consultant_name,...n.contracts].join(' ')).includes(q)) }).map(n => <tr key={n.username} className={`border-t border-line dark:border-[#294058] ${selectedId === n.username ? 'bg-[#f1f6ff] dark:bg-[#1b3554]' : ''}`}><td className="p-3 font-bold">{n.name}</td><td className="p-3">{n.admin_name || admins.find(a => a.username === n.admin)?.name || 'تعیین نشده'}</td><td className="p-3">{n.consultant_name || 'ثبت نشده'}</td><td className="p-3">{faNumber(n.contractInfo.length || n.contracts.length)}</td><td className="p-3">{n.todayCount ? <span className="text-emerald-700">{faNumber(n.todayCount)} گزارش</span> : <span className="text-amber-700">بدون گزارش</span>}</td><td className="p-3"><button type="button" className={secondary} onClick={() => setSelectedId(n.username)}>پرونده</button></td></tr>)}</tbody></table></div> : <div className="rounded-xl border border-dashed border-line px-4 py-10 text-center text-sm text-muted dark:border-[#38516a]">کاربری با این جست‌وجو یا فیلتر پیدا نشد.</div>}
+          )}</ul> : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-right text-sm"><thead className="bg-[#f5f8fd] text-xs text-muted dark:bg-[#192e49]"><tr><th className="p-3">ناظر مقیم</th><th className="p-3">ناظر عالی</th><th className="p-3">مشاور</th><th className="p-3">قرارداد</th><th className="p-3">گزارش امروز</th><th className="p-3">عملیات</th></tr></thead><tbody>{flatNodes.filter(n => n.role === 'supervisor').filter(n => { const q = normalize(query.trim()); const ok = filter === 'all' || (filter === 'admins' && n.role === 'approver') || (filter === 'supervisors' && n.role === 'supervisor') || (filter === 'reported' && n.todayCount > 0) || (filter === 'missing' && n.todayCount === 0) || (filter === 'unassigned' && (!n.admin || !admins.some(a => a.username === n.admin))) || (filter === 'no-contract' && n.contractInfo.length === 0 && n.contracts.length === 0); return ok && (!q || normalize([n.name,n.username,n.admin_name,n.consultant_name,...n.contracts].join(' ')).includes(q)) }).map(n => <tr key={n.username} className={`border-t border-line dark:border-[#294058] ${selectedId === n.username ? 'bg-[#f1f6ff] dark:bg-[#1b3554]' : ''}`}><td className="p-3 font-bold">{n.name}</td><td className="p-3">{n.admin_name || admins.find(a => a.username === n.admin)?.name || 'تعیین نشده'}</td><td className="p-3">{n.consultant_name || 'ثبت نشده'}</td><td className="p-3">{faNumber(n.contractInfo.length || n.contracts.length)}</td><td className="p-3">{n.todayCount ? <span className="text-emerald-700">{faNumber(n.todayCount)} گزارش</span> : <span className="text-amber-700">بدون گزارش</span>}</td><td className="p-3"><button type="button" className={secondary} onClick={() => setSelectedId(n.username)}>پرونده</button></td></tr>)}</tbody></table></div> : <div className="rounded-xl border border-dashed border-line px-4 py-10 text-center text-sm text-muted dark:border-[#38516a]">کاربری با این جست‌وجو یا فیلتر پیدا نشد.</div>}
         </div>
         <div className={`mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-3 text-[11px] ${muted} dark:border-[#294058]`}>
           <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full bg-emerald-500"/>گزارش ثبت‌شده امروز</span>
