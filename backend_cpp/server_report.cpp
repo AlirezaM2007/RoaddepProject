@@ -812,6 +812,8 @@ int main() {
             c.date = jsonString(body, "date");
             c.title = jsonString(body, "title");
             c.axes = body.contains("axes") ? axesFrom(body["axes"]) : vector<string>();
+            if (body.contains("total_asphalt_tons") && body["total_asphalt_tons"].is_number()) c.totalAsphaltTons = body["total_asphalt_tons"].get<double>();
+            else if (body.contains("total_asphalt_tons") && body["total_asphalt_tons"].is_string()) { try { c.totalAsphaltTons = stod(body["total_asphalt_tons"].get<string>()); } catch (...) { c.totalAsphaltTons = 0.0; } }
             c.contractor = jsonString(body, "contractor");
             c.consultantId = trimText(jsonString(body, "consultant_id"));
             c.consultant = jsonString(body, "consultant");
