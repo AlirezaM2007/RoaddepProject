@@ -464,36 +464,3 @@ html[data-theme="dark"] body {
 }
 html[data-theme="light"] { color-scheme: light; }
 
-
-/* Restore the original, compact people-management page styling.
-   Keep the current global dashboard theme and dark-mode behavior untouched. */
-.users-page > ul > li,
-.users-page ul > li > ul > li {
-  border-radius: 16px !important;
-  box-shadow: 0 2px 8px rgba(20,43,75,.035) !important;
-  transition: border-color .18s ease, box-shadow .18s ease !important;
-}
-.users-page > ul > li:hover,
-.users-page ul > li > ul > li:hover {
-  transform: none !important;
-  box-shadow: 0 5px 16px rgba(20,43,75,.055) !important;
-}
-.users-page dl > div {
-  padding: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-}
-.users-page h1 { letter-spacing: normal !important; }
-.users-page h2 { letter-spacing: normal !important; }
-html[data-theme="dark"] .users-page > ul > li,
-html[data-theme="dark"] .users-page ul > li > ul > li {
-  border-color: #294058 !important;
-  background: #14253d !important;
-  box-shadow: 0 2px 8px rgba(0,0,0,.12) !important;
-}
-html[data-theme="dark"] .users-page ul > li > ul > li {
-  background: #172b46 !important;
-}
-html[data-theme="dark"] .users-page dl > div {
-  background: transparent !important;
-}
