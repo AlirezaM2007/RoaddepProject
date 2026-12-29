@@ -142,7 +142,7 @@ const faNumber = (value: number) => value.toLocaleString('fa-IR')
 const exportSupervisionCsv = (people: Array<{ name: string; username: string; admin_name?: string; consultant_name?: string; contracts: string[]; todayCount: number; contractInfo: ContractRow[] }>) => {
   const escapeCell = (value: string | number) => '"' + String(value ?? '').replace(/"/g, '""') + '"'
   const rows = [['نام ناظر مقیم', 'نام کاربری', 'ناظر عالی', 'مشاور', 'شماره قراردادها', 'تعداد گزارش امروز'], ...people.map(person => [person.name, person.username, person.admin_name ?? '', person.consultant_name ?? '', person.contractInfo.map(contract => contract.number).join('، ') || person.contracts.join('، '), String(person.todayCount)])]
-  const csv = '\\uFEFF' + rows.map(row => row.map(escapeCell).join(',')).join('\\r\\n')
+  const csv = '\uFEFF' + rows.map(row => row.map(escapeCell).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
   const link = document.createElement('a'); link.href = url; link.download = 'roaddep-supervision.csv'; link.click(); URL.revokeObjectURL(url)
 }
