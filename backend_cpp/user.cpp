@@ -723,6 +723,7 @@ struct Contract{
     string hoza;
     string title;                // kind of contract, e.g. اجرای لکه‌گیری و روکش آسفالت
     vector<string> axes;
+    double totalAsphaltTons = 0.0;
     string supervisorUsername;   // the resident supervisor (account) this contract belongs to
 };
 // contracts.json: the contracts the host entered in the site
@@ -743,6 +744,7 @@ void ContractStorage::saveContracts(const vector<Contract>& myVec){
         c["Date"] = myVec[i].date;
         c["Title"] = myVec[i].title;
         c["Axes"] = myVec[i].axes;
+        c["TotalAsphaltTons"] = myVec[i].totalAsphaltTons;
         c["Contractor"] = myVec[i].contractor;
         c["Consultant"] = myVec[i].consultant;
         c["ConsultantId"] = myVec[i].consultantId;
@@ -772,6 +774,7 @@ bool ContractStorage::loadContracts(vector<Contract>& myVec){
                 c.number = jsonString(item, "Number");
                 c.date = jsonString(item, "Date");
                 c.title = jsonString(item, "Title");
+                if (item.contains("TotalAsphaltTons") && item["TotalAsphaltTons"].is_number()) c.totalAsphaltTons = item["TotalAsphaltTons"].get<double>();
                 if(item.contains("Axes") && item["Axes"].is_array()){
                     for(const auto& a:item["Axes"]){
                         c.axes.push_back(jsonText(a));
@@ -1557,6 +1560,10 @@ bool ReportSystem::SaveContract(Contract c, bool create, string& error){
     }
     if(c.axes.empty()){
         error = "At least one axis is required";
+        return false;
+    }
+    if (!isfinite(c.totalAsphaltTons) || c.totalAsphaltTons <= 0) {
+        error = "Invalid total asphalt tons";
         return false;
     }
     c.contractor = trimText(c.contractor);
