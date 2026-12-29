@@ -402,3 +402,49 @@ body {
   border-color: #294058 !important;
   background: #14253d !important;
 }
+
+
+/* Dark theme corrections: override legacy light-only dashboard surfaces */
+[data-theme="dark"] { color-scheme: dark; }
+[data-theme="dark"] .dashboard-shell {
+  color: #eaf1ff;
+  background: radial-gradient(ellipse at 75% 0%, rgba(83,133,221,.08), transparent 35rem), #0d192b;
+}
+[data-theme="dark"] .dashboard-header {
+  color: #eaf1ff;
+  border-color: #294058 !important;
+  background: rgba(20,37,61,.96) !important;
+}
+[data-theme="dark"] .dashboard-main section.rounded-2xl.border,
+[data-theme="dark"] .dashboard-main section[class*="rounded-2xl"][class*="border"] {
+  color: #eaf1ff;
+  border-color: #294058 !important;
+  background: #14253d !important;
+  box-shadow: 0 8px 28px rgba(0,0,0,.14) !important;
+}
+[data-theme="dark"] .dashboard-main article {
+  color: #eaf1ff;
+  border-color: #294058 !important;
+  background: linear-gradient(145deg,#182d49,#14253d) !important;
+  box-shadow: 0 7px 24px rgba(0,0,0,.12) !important;
+}
+[data-theme="dark"] .dashboard-main article:hover,
+[data-theme="dark"] .dashboard-main section.rounded-2xl.border:hover {
+  border-color: #45658c !important;
+  box-shadow: 0 13px 32px rgba(0,0,0,.2) !important;
+}
+[data-theme="dark"] .dashboard-main input:not([type="checkbox"]),
+[data-theme="dark"] .dashboard-main select,
+[data-theme="dark"] .dashboard-main textarea {
+  color: #eaf1ff;
+  border-color: #38516a !important;
+  background-color: #172b46 !important;
+}
+[data-theme="dark"] .dashboard-main table thead { background: #192e49 !important; }
+[data-theme="dark"] .dashboard-main table tbody tr:hover { background: #203751 !important; }
+[data-theme="dark"] .dashboard-main dl > div { background: rgba(25,46,73,.72); }
+[data-theme="dark"] .dashboard-main .bg-white { background-color: #172b46 !important; }
+[data-theme="dark"] .dashboard-main .bg-\\[\\#f6f8fc\\],
+[data-theme="dark"] .dashboard-main .bg-\\[\\#f4f7fb\\],
+[data-theme="dark"] .dashboard-main .bg-\\[\\#f8fafd\\],
+[data-theme="dark"] .dashboard-main .bg-\\[\\#f1f5f9\\] { background-color: #192e49 !important; }
