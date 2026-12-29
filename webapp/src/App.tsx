@@ -9,6 +9,7 @@ import ReportDetails from './reports/ReportDetails'
 import ContractsPage from './admin/ContractsPage'
 import UsersPage from './admin/UsersPage'
 import ReportForm from './reports/ReportForm'
+import AsphaltAnalytics from './reports/AsphaltAnalytics'
 
 const icons = {
   grid: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></>,
@@ -381,6 +382,7 @@ export default function App({ account }: { account?: ReactNode } = {}) {
             {view === 'reports' && user.role === 'supervisor' && <button type="button" className={primary} onClick={() => navigate('new')}><Icon name="plus" size={18}/>ثبت گزارش جدید</button>}
             {view === 'reports' && user.role !== 'supervisor' && <button type="button" className={primary} disabled={exporting} onClick={() => void exportExcel()}><Icon name="download" size={18}/>{exporting ? 'در حال ساخت فایل…' : 'دریافت فایل Excel'}</button>}
           </div>}
+          {view === 'analysis' && <AsphaltAnalytics />}
           {view !== 'reports' && <>
             <section aria-label="خلاصه گزارش‌ها" className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
               {metrics.map((metric, index) => <Metric key={metric.label} {...metric} index={index}/>)}
