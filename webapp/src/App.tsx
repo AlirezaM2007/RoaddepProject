@@ -275,7 +275,17 @@ export default function App({ account }: { account?: ReactNode } = {}) {
   const items = navFor(user.role)
   const allowed = items.map(item => item.view)
   const [view, setView] = useState<View>(() => viewFromHash(allowed))
-  const [dark, setDark] = useState(false)
+  const [dark, setDark] = useState(() => {
+    try { return localStorage.getItem('roaddep-theme') === 'dark' }
+    catch { return false }
+  })
+
+  useEffect(() => {
+    const theme = dark ? 'dark' : 'light'
+    document.documentElement.dataset.theme = theme
+    document.body.dataset.theme = theme
+    try { localStorage.setItem('roaddep-theme', theme) } catch { /* storage may be unavailable */ }
+  }, [dark])
   const [menu, setMenu] = useState(false)
   const [range, setRange] = useState(7)
   const [filter, setFilter] = useState<Status | 'all'>('all')
