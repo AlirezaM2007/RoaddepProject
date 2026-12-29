@@ -115,8 +115,8 @@ export default function UsersPage() {
   const known = new Set(admins.map(a => a.username))
   const orphans = supervisors.filter(s => !s.admin || !known.has(s.admin))
 
-  const card = (person: Person, nested = false) => (
-    <li key={person.username} className={`${nested ? 'rounded-xl border border-line bg-[#fafcff] dark:border-[#294058] dark:bg-[#172b46]' : panel}`}>
+  const card = (person: Person) => (
+    <li key={person.username} className={panel}>
       {editing === person.username
         ? <PersonForm initial={person} admins={admins} done={finished} cancel={() => setEditing(null)}/>
         : <div className="grid gap-3 p-4">
@@ -148,16 +148,13 @@ export default function UsersPage() {
       {people !== null && isHost && <>
         <h2 className={`px-1 text-sm font-bold ${muted}`}>ناظران عالی</h2>
         {admins.length === 0 && <p className={`${panel} p-6 text-center text-sm ${muted}`}>هنوز ناظر عالی ثبت نشده است. با «افزودن کاربر» شروع کنید.</p>}
-        <ul className="space-y-4">
-          {admins.map(admin => {
+        <ul className="space-y-3">
+          {admins.flatMap(admin => {
             const mine = supervisors.filter(s => s.admin === admin.username)
-            return <li key={admin.username} className="space-y-3">
-              <ul>{card(admin)}</ul>
-              {editing !== admin.username && <ul className="space-y-2 pe-4 ps-4 sm:ps-12">
-                {mine.length === 0 && <li className={`text-sm ${muted}`}>ناظر مقیمی زیر نظر او نیست.</li>}
-                {mine.map(s => card(s, true))}
-              </ul>}
-            </li>
+            return [
+              card(admin),
+              ...(editing === admin.username ? [] : mine.map(s => card(s)))
+            ]
           })}
         </ul>
         {orphans.length > 0 && <>
