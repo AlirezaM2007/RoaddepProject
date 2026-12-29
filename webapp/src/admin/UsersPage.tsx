@@ -121,21 +121,33 @@ export default function UsersPage() {
   const card = (person: Person, subordinateCount = 0) => {
     const isAdmin = person.role === 'approver'
     const isExpanded = expanded.includes(person.username)
+    const children = isAdmin ? supervisors.filter(s => s.admin === person.username) : []
     return (
-      <li key={person.username} className={`${panel} overflow-hidden`}>
+      <li key={person.username} className={\`\${panel} overflow-hidden transition-shadow hover:shadow-md\`}>
         {editing === person.username
           ? <PersonForm initial={person} admins={admins} done={finished} cancel={() => setEditing(null)}/>
-          : <div className="flex items-center gap-3 px-4 py-3">
-              {isAdmin && <button type="button" aria-label={isExpanded ? 'بستن ناظران مقیم' : 'نمایش ناظران مقیم'} aria-expanded={isExpanded} className="grid size-9 shrink-0 place-items-center rounded-xl border border-line text-muted transition hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-700" onClick={() => setExpanded(old => old.includes(person.username) ? old.filter(x => x !== person.username) : [...old, person.username])}><Icon name="chevron-down" size={17}/></button>}
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand/10 font-extrabold text-brand dark:bg-blue-400/15 dark:text-blue-200">{person.name.trim().charAt(0) || '?'}</span>
+          : <div className="flex min-h-[76px] items-center gap-3 px-3 py-3 sm:px-4">
+              {isAdmin
+                ? <button type="button" aria-label={isExpanded ? 'بستن ناظران مقیم' : 'نمایش ناظران مقیم'} aria-expanded={isExpanded} className="grid size-9 shrink-0 place-items-center rounded-xl border border-line bg-slate-50 text-lg font-bold text-muted transition hover:border-brand/40 hover:bg-brand/5 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700" onClick={() => setExpanded(old => old.includes(person.username) ? old.filter(x => x !== person.username) : [...old, person.username])}>{isExpanded ? '−' : '+'}</button>
+                : <span className="size-9 shrink-0"/>}
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-base font-extrabold text-brand dark:bg-blue-400/15 dark:text-blue-200">{person.name.trim().charAt(0) || '?'}</span>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-extrabold">{person.name}{person.me && <span className={`ms-2 text-xs font-semibold ${muted}`}>(شما)</span>}</p><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${roleBadge[person.role]}`}>{roleLabel[person.role]}</span></div>
-                <p className={`mt-1 text-xs ${muted}`}>{isAdmin ? `${subordinateCount.toLocaleString('fa-IR')} ناظر مقیم زیرمجموعه` : person.contracts.length ? `${person.contracts.length.toLocaleString('fa-IR')} قرارداد` : 'بدون قرارداد تخصیص‌یافته'}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="truncate text-sm font-extrabold">{person.name}{person.me && <span className={\`\${muted} ms-2 text-xs font-normal\`}>(شما)</span>}</p>
+                  <span className={\`rounded-full px-2.5 py-1 text-[10px] font-bold \${roleBadge[person.role]}\`}>{roleLabel[person.role]}</span>
+                </div>
+                <p className={\`mt-1 text-xs \${muted}\`}>{isAdmin ? \`\${subordinateCount.toLocaleString('fa-IR')} ناظر مقیم زیرمجموعه\` : person.contracts.length ? \`\${person.contracts.length.toLocaleString('fa-IR')} قرارداد تخصیص‌یافته\` : 'بدون قرارداد تخصیص‌یافته'}</p>
               </div>
-              {person.can_edit && <button type="button" className={`${secondary} min-h-9 px-3 text-xs`} onClick={() => { setNotice(''); setEditing(person.username) }}>ویرایش</button>}
+              {person.can_edit && <button type="button" className={\`\${secondary} min-h-9 shrink-0 px-3 text-xs\`} onClick={() => { setNotice(''); setEditing(person.username) }}>ویرایش</button>}
             </div>}
-        {!isAdmin && <div className="border-t border-line/70 px-4 py-2.5 dark:border-slate-700"><Details person={person} showPrivate={isHost}/></div>}
-        {isAdmin && isExpanded && <div className="border-t border-line/70 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/30"><div className="grid gap-2 sm:grid-cols-2">{supervisors.filter(s => s.admin === person.username).map(s => <div key={s.username} className="rounded-xl border border-line bg-white p-3 dark:border-slate-700 dark:bg-slate-800"><div className="flex items-center justify-between gap-2"><span className="text-sm font-bold">{s.name}</span><span className={`rounded-full px-2 py-0.5 text-[11px] ${roleBadge[s.role]}`}>{roleLabel[s.role]}</span></div><div className={`mt-2 text-xs ${muted}`}>{s.contracts.length ? `قراردادها: ${s.contracts.join('، ')}` : 'بدون قرارداد تخصیص‌یافته'}</div><div className="mt-2 flex items-center justify-between gap-2"><span className={`text-xs ${muted}`}>{s.phone || 'شماره تلفن ثبت نشده'}</span>{s.can_edit && <button type="button" className={`${secondary} min-h-8 px-2 text-xs`} onClick={() => { setNotice(''); setEditing(s.username) }}>ویرایش</button>}</div></div>)}</div>{supervisors.filter(s => s.admin === person.username).length === 0 && <p className={`py-3 text-center text-xs ${muted}`}>هنوز ناظر مقیمی به این ناظر عالی اختصاص داده نشده است.</p>}</div>}
+        {!isAdmin && editing !== person.username && <div className="border-t border-line/70 bg-slate-50/60 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/20"><Details person={person} showPrivate={isHost}/></div>}
+        {isAdmin && isExpanded && <div className="border-t border-line/70 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/30">
+          {children.length ? <div className="grid gap-2 sm:grid-cols-2">{children.map(s => <div key={s.username} className="flex items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200">{s.name.trim().charAt(0) || '?'}</span>
+            <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold">{s.name}</p><p className={\`mt-1 truncate text-[11px] \${muted}\`}>{s.contracts.length ? \`\${s.contracts.length} قرارداد\` : 'بدون قرارداد'}</p></div>
+            {s.can_edit && <button type="button" className={\`\${secondary} min-h-8 px-2 text-[11px]\`} onClick={() => { setNotice(''); setEditing(s.username) }}>ویرایش</button>}
+          </div>)}</div> : <p className={\`py-3 text-center text-xs \${muted}\`}>هنوز ناظر مقیمی به این ناظر عالی اختصاص داده نشده است.</p>}
+        </div>}
       </li>
     )
   }
@@ -156,17 +168,17 @@ export default function UsersPage() {
       {editing === 'new' && <section className={panel}><PersonForm admins={admins} done={finished} cancel={() => setEditing(null)}/></section>}
       {people === null && !error && <div className={`flex items-center justify-center gap-2 py-12 text-sm ${muted}`}><Spinner/>در حال بارگیری…</div>}
       {people !== null && isHost && <>
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
           {[
             {title:'ناظران عالی',value:admins.length,sub:'مدیران حوزه‌های نظارت'},
             {title:'ناظران مقیم',value:supervisors.length,sub:'افراد ثبت‌شده در سامانه'},
             {title:'بدون قرارداد',value:noContractCount,sub:'ناظر مقیم نیازمند تخصیص'},
             {title:'کل کاربران',value:people.length,sub:'مجموع کاربران نظارتی'}
-          ].map(item => <div key={item.title} className={`${panel} p-3.5 sm:p-4`}><p className={`text-xs font-semibold ${muted}`}>{item.title}</p><p className="mt-1 text-2xl font-extrabold tabular-nums">{item.value.toLocaleString('fa-IR')}</p><p className={`mt-1 text-[11px] ${muted}`}>{item.sub}</p></div>)}
+          ].map(item => <div key={item.title} className={`${panel} p-3 sm:p-3.5`}><p className={`text-xs font-semibold ${muted}`}>{item.title}</p><p className="mt-1 text-2xl font-extrabold tabular-nums">{item.value.toLocaleString('fa-IR')}</p><p className={`mt-1 text-[11px] ${muted}`}>{item.sub}</p></div>)}
         </div>
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_230px]">
           <section className={`${panel} overflow-hidden`}>
-            <div className="border-b border-line p-4 dark:border-slate-700">
+            <div className="border-b border-line bg-slate-50/60 p-3.5 dark:border-slate-700 dark:bg-slate-900/20 sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-extrabold">ساختار سلسله‌مراتب نظارت</h2><p className={`mt-1 text-xs ${muted}`}>ناظران عالی و ناظران مقیم زیرمجموعه را مدیریت کنید.</p></div><span className={`text-xs ${muted}`}>{people.length.toLocaleString('fa-IR')} کاربر</span></div>
               <input className={`${inputStyle} mt-3`} value={query} onChange={e => setQuery(e.target.value)} placeholder="جست‌وجوی نام، نام کاربری، شماره تلفن یا قرارداد…" aria-label="جست‌وجوی کاربران"/>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -175,7 +187,7 @@ export default function UsersPage() {
                 <button type="button" className="rounded-lg border border-line px-3 py-2 text-xs font-semibold dark:border-slate-600" onClick={() => setExpanded([])}>بستن همه</button>
               </div>
             </div>
-            <ul className="space-y-2 p-3 sm:p-4">
+            <ul className="space-y-2 p-3 sm:p-3.5">
               {visibleAdmins.map(a => card(a, supervisors.filter(s => s.admin === a.username).length))}
               {filter !== 'approver' && visibleSupervisors.filter(s => !s.admin || !known.has(s.admin)).map(s => card(s))}
               {visibleAdmins.length === 0 && visibleSupervisors.length === 0 && <li className={`py-8 text-center text-sm ${muted}`}>کاربری با این مشخصات پیدا نشد.</li>}
