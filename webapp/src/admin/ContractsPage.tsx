@@ -14,8 +14,8 @@ const errorOf = (e: unknown, fallback: string) => e instanceof ApiError ? e.mess
 function ContractForm({ initial, supervisors, admins, consultants, done, cancel }: { initial?: ContractRow; supervisors: Person[]; admins: Person[]; consultants: Consultant[]; done: (message: string) => void; cancel: () => void }) {
   const editing = initial !== undefined
   const [f, setF] = useState<ContractInput>(initial
-    ? { number: initial.number, date: initial.date ?? '', title: initial.title, axes: initial.axes.join('\n'), contractor: initial.contractor, consultant: initial.consultant, consultant_id: initial.consultant_id ?? '', hoza: initial.hoza, supervisor: initial.supervisor }
-    : { number: '', date: '', title: '', axes: '', contractor: '', consultant: '', consultant_id: '', hoza: '', supervisor: '' })
+    ? { number: initial.number, date: initial.date ?? '', title: initial.title, axes: initial.axes.join('\n'), contractor: initial.contractor, consultant: initial.consultant, consultant_id: initial.consultant_id ?? '', hoza: initial.hoza, supervisor: initial.supervisor, total_asphalt_tons: String(initial.total_asphalt_tons ?? 0) }
+    : { number: '', date: '', title: '', axes: '', contractor: '', consultant: '', consultant_id: '', hoza: '', supervisor: '', total_asphalt_tons: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [consultantSearch, setConsultantSearch] = useState('')
@@ -30,8 +30,10 @@ function ContractForm({ initial, supervisors, admins, consultants, done, cancel 
     if (!f.number.trim()) { setError('شماره قرارداد را وارد کنید.'); return }
     if (!f.title.trim()) { setError('موضوع قرارداد را وارد کنید.'); return }
     if (!f.axes.trim()) { setError('حداقل یک محور وارد کنید.'); return }
+    const totalAsphaltTons = Number(toEn(f.total_asphalt_tons).replace(/,/g, '').trim())
+    if (!f.total_asphalt_tons.trim() || !Number.isFinite(totalAsphaltTons) || totalAsphaltTons <= 0) { setError('مقدار کل آسفالت قرارداد را به تن و بیشتر از صفر وارد کنید.'); return }
     setBusy(true); setError('')
-    const body = { ...f, number: toEn(f.number).trim() }
+    const body = { ...f, number: toEn(f.number).trim(), total_asphalt_tons: String(totalAsphaltTons) }
     try {
       if (editing) await adminApi.updateContract(body); else await adminApi.createContract(body)
       done(editing ? 'قرارداد ذخیره شد.' : 'قرارداد ثبت شد.')
@@ -57,6 +59,10 @@ function ContractForm({ initial, supervisors, admins, consultants, done, cancel 
       </div>
       <label className={label}>محور (هر محور در یک خط)
         <textarea rows={2} className={inputStyle} value={f.axes} placeholder="نیشابور - باغچه" onChange={e => set('axes', e.target.value)}/>
+      </label>
+      <label className={label}>مقدار کل آسفالت قرارداد (تن)
+        <input dir="ltr" inputMode="decimal" type="number" min="0.01" step="0.01" className={inputStyle} value={f.total_asphalt_tons} placeholder="مثلاً ۱۲۵۰۰" onChange={e => set('total_asphalt_tons', e.target.value)}/>
+        <span className={`text-xs font-normal ${muted}`}>مقدار کل آسفالت مصوب یا پیش‌بینی‌شده برای این قرارداد</span>
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="relative grid gap-1.5 text-sm font-semibold">
@@ -159,6 +165,12 @@ export default function ContractsPage() {
                 </div>
                 <dl className={`grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 ${muted}`}>
                   <div><dt className="font-bold">محور</dt><dd>{c.axes.join('، ')}</dd></div>
+                  <div><dt className="font-bold">ظرفیت کل آسفالت قرارداد</dt><dd>{new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(c.total_asphalt_tons ?? 0)} تن</dd></div>
+                  <div className="sm:col-span-2 rounded-xl border border-line bg-[#f7f9fc] p-3 dark:border-[#294058] dark:bg-[#192e49]">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><div><dt className="font-bold">درصد مصرف آسفالت</dt><dd className="mt-1 text-xs">مصرف‌شده: {new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(c.consumed_asphalt_tons ?? 0)} از {new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 }).format(c.total_asphalt_tons ?? 0)} تن</dd></div><strong className={(c.consumption_percent ?? 0) > 100 ? 'text-amber-700 dark:text-amber-300' : 'text-brand dark:text-[#9fc7ff]'}>{new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(c.consumption_percent ?? 0)}٪</strong></div>
+                    <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[#e5ebf3] dark:bg-[#294058]" role="progressbar" aria-label="درصد مصرف آسفالت قرارداد" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(c.consumption_percent ?? 0, 100)}><div className={`h-full rounded-full transition-[width] duration-500 ${(c.consumption_percent ?? 0) > 100 ? 'bg-amber-500' : 'bg-[#3268bd]'}`} style={{ width: `${Math.min(Math.max(c.consumption_percent ?? 0, 0), 100)}%` }}/></div>
+                    {(c.consumption_percent ?? 0) > 100 && <p className="mt-2 text-xs font-bold text-amber-700 dark:text-amber-300">مصرف ثبت‌شده از ظرفیت کل قرارداد بیشتر شده است.</p>}
+                  </div>
                   <div><dt className="font-bold">مشاور</dt><dd>{c.consultant || '—'}</dd></div>
                   <div><dt className="font-bold">ناظر مقیم</dt><dd>{c.supervisor_name || 'تعیین نشده'}</dd></div>
                   <div><dt className="font-bold">ناظر عالی</dt><dd>{c.admin_name || 'تعیین نشده'}</dd></div>
