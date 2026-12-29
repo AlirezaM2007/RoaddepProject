@@ -721,6 +721,7 @@ struct Contract{
     string hoza;
     string title;                // kind of contract, e.g. اجرای لکه‌گیری و روکش آسفالت
     vector<string> axes;
+    double totalAsphaltTons = 0.0;
     string supervisorUsername;   // the resident supervisor (account) this contract belongs to
 };
 // contracts.json: the contracts the host entered in the site
@@ -740,6 +741,7 @@ void ContractStorage::saveContracts(const vector<Contract>& myVec){
         c["Number"] = myVec[i].number;
         c["Title"] = myVec[i].title;
         c["Axes"] = myVec[i].axes;
+        c["TotalAsphaltTons"] = myVec[i].totalAsphaltTons;
         c["Contractor"] = myVec[i].contractor;
         c["Consultant"] = myVec[i].consultant;
         c["Hoza"] = myVec[i].hoza;
@@ -767,6 +769,7 @@ bool ContractStorage::loadContracts(vector<Contract>& myVec){
                 Contract c;
                 c.number = jsonString(item, "Number");
                 c.title = jsonString(item, "Title");
+                if (item.contains("TotalAsphaltTons") && item["TotalAsphaltTons"].is_number()) c.totalAsphaltTons = item["TotalAsphaltTons"].get<double>();
                 if(item.contains("Axes") && item["Axes"].is_array()){
                     for(const auto& a:item["Axes"]){
                         c.axes.push_back(jsonText(a));
@@ -1556,6 +1559,10 @@ bool ReportSystem::SaveContract(Contract c, bool create, string& error){
     c.contractor = trimText(c.contractor);
     c.consultant = trimText(c.consultant);
     c.hoza = trimText(c.hoza);
+    if (!isfinite(c.totalAsphaltTons) || c.totalAsphaltTons <= 0) {
+        error = "Total asphalt tons must be greater than zero";
+        return false;
+    }
     if(c.contractor.length() > 120 || c.consultant.length() > 120 || c.hoza.length() > 120){
         error = "Text is too long";
         return false;
