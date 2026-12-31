@@ -4,6 +4,7 @@ import AccountMenu from './AccountMenu'
 import { useAuth } from './AuthContext'
 import LoginPage from './LoginPage'
 import { Spinner } from './ui'
+import DemoPreview from '../demo/DemoPreview'
 
 // Decides what to show: the login page, a short loading screen, or the dashboard.
 export default function Gate() {
@@ -13,6 +14,6 @@ export default function Gate() {
       <div className="flex flex-col items-center gap-3"><img src={mark} alt="" className="size-14 rounded-2xl"/><span className="flex items-center gap-2 text-sm font-semibold"><Spinner/>در حال بارگیری…</span></div>
     </div>
   }
-  if (state.status === 'anonymous') return <LoginPage notice={state.notice}/>
+  if (state.status === 'anonymous') return <DemoPreview />
   return <App account={<AccountMenu/>}/>
 }
