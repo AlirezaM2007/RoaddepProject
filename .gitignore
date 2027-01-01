@@ -16,3 +16,6 @@ backend_cpp/contracts.json
 backend_cpp/admin
 backend_cpp/user
 backend_cpp/output/
+
+# Django local database
+django_backend/db.sqlite3
