@@ -1,11 +1,23 @@
 import re
 from datetime import datetime
 
+
+def normalize_text(value):
+    """Match the C++ parser: Persian/Arabic digits, yeh/kaf and decimal marks."""
+    text = str(value or "").strip()
+    translation = str.maketrans({
+        **{chr(0x06F0 + i): str(i) for i in range(10)},
+        **{chr(0x0660 + i): str(i) for i in range(10)},
+        "\u064a": "\u06cc", "\u0643": "\u06a9",
+        "\u066b": ".", "\uff1a": ":",
+    })
+    return text.translate(translation)
+
 NO_WORK = "بدون اجرا"
 NUMERIC_FIELDS = ("km_start","km_end","length","width","area","tons")
 
 def number_value(value):
-    text = str(value or "").strip().replace(",", "")
+    text = normalize_text(value).replace(",", "")
     if not text: return None, None
     match = re.fullmatch(r"(\d+)\s*\+\s*(\d{1,3})", text)
     if match: return int(match.group(1)) + int(match.group(2))/1000, None
@@ -18,12 +30,13 @@ def number_value(value):
 
 def validate_report(data, user, contracts, activity_types, global_axes):
     errors, warnings, normalized = [], [], []
-    date = str(data.get("date","")).strip().replace("-", "/")
+    date = normalize_text(data.get("date", "")).replace("-", "/").replace(".", "/")
     if not re.fullmatch(r"(14\d{2})/(\d{1,2})/(\d{1,2})", date):
         errors.append("تاریخ نامعتبر است (قالب: 1405/09/04)")
     else:
         y,m,d=map(int,date.split("/"))
-        if not (1400 <= y <= 1450 and 1 <= m <= 12 and 1 <= d <= 31):
+        max_day = 31 if 1 <= m <= 6 else 30 if 7 <= m <= 12 else 0
+        if not (1400 <= y <= 1450 and 1 <= m <= 12 and 1 <= d <= max_day):
             errors.append("تاریخ نامعتبر است (قالب: 1405/09/04)")
     contract_no = "".join(str(data.get("contract","")).split())
     contract = contracts.filter(number=contract_no).first()
@@ -39,12 +52,12 @@ def validate_report(data, user, contracts, activity_types, global_axes):
     allowed_axes = set(contract.axes if contract and contract.axes else global_axes)
     for index, item in enumerate(activities, 1):
         if not isinstance(item, dict): errors.append(f"فعالیت {index}: قالب نامعتبر"); continue
-        kind = str(item.get("type","")).strip()
+        kind = normalize_text(item.get("type", ""))
         if kind == NO_WORK:
             normalized.append({"type":NO_WORK,"notes":item.get("notes","")}); continue
         if allowed_types and kind not in allowed_types:
             errors.append(f"فعالیت {index}: نوع فعالیت نامعتبر است")
-        axis = str(item.get("axis","")).strip()
+        axis = normalize_text(item.get("axis", ""))
         if not axis: errors.append(f"فعالیت {index}: محور نوشته نشده")
         elif allowed_axes and axis not in allowed_axes: errors.append(f"فعالیت {index}: محور در فهرست اداره نیست")
         row = {"type":kind,"axis":axis,"county":item.get("county",""),"side":item.get("side",""),"line":item.get("line",""),"notes":item.get("notes","")}
