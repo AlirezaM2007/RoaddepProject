@@ -13,6 +13,15 @@ from rest_framework.response import Response
 from .models import User, ApiSession, Contract, Report, Attachment
 from .permissions import IsApprover, IsHost
 from .validation import validate_report
+from django.conf import settings
+
+
+def report_metadata():
+    raw = getattr(settings, "ROADDEP_ACTIVITY_TYPES", [])
+    activities = [item for item in raw if isinstance(item, dict) and item.get("name")] if raw and isinstance(raw[0], dict) else [{"name": str(item), "include": False} for item in raw if str(item).strip()]
+    names = [item["name"] for item in activities]
+    axes = getattr(settings, "ROADDEP_GLOBAL_AXES", [])
+    return activities, names, axes
 
 SESSION_SECONDS = 900
 ALLOWED_EXTENSIONS = {".jpg",".jpeg",".png",".webp",".pdf",".docx",".xlsx",".csv"}
@@ -126,9 +135,9 @@ def meta(request):
         axes=c.axes or []
         contracts.append({"number":c.number,"contractor":c.contractor,"consultant":c.consultant,"title":c.title,"axes":axes,"hoza":c.hoza})
     admin={"username":user.admin.username,"name":user.admin.full_name} if user.role=="SUPERVISOR" and user.admin else None
-    activities=list(getattr(__import__("django.conf").conf.settings,"ROADDEP_ACTIVITY_TYPES",[]))
+    activities, _, _ = report_metadata()
     return Response({"name":user.full_name,"username":user.username,"role":user.role.lower(),"can_report":user.role=="SUPERVISOR",
-                     "admin":admin,"contracts":contracts,"activities":activities,"sides":["راست","چپ","میانی"],"lines":[]})
+                     "admin":admin,"contracts":contracts,"activities":activities,"sides":getattr(settings,"ROADDEP_SIDES",["رفت","برگشت","تک‌باند / هر دو"]),"lines":getattr(settings,"ROADDEP_LINES",["کندرو","تندرو","شانه","تمام عرض","سایر"])})
 
 @api_view(["POST"])
 def submit_report(request):
