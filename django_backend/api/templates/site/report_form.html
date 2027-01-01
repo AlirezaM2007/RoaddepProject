@@ -1,0 +1,13 @@
+{% extends "site/base.html" %}{% block page_name %}ثبت گزارش جدید{% endblock %}
+{% block content %}<div class="section-heading"><div><h1>ثبت گزارش روزانه</h1><p>اطلاعات کارگاه و فعالیت‌های اجرایی را وارد کنید.</p></div></div>
+<form method="post" class="form-card">{% csrf_token %}<div class="form-grid">
+<label>تاریخ گزارش (شمسی)<input name="date" placeholder="۱۴۰۵/۱۰/۱۲" value="{{ data.date|default:'' }}" required></label>
+<label>شماره قرارداد<select name="contract" required><option value="">انتخاب قرارداد</option>{% for c in contracts %}<option value="{{ c.number }}">{{ c.number }} — {{ c.title }}</option>{% endfor %}</select></label>
+<label>وضعیت کارگاه<select name="workshop_status"><option value="active">فعال</option><option value="inactive">غیرفعال</option></select></label>
+<label>ساعات کاری<input name="hours" placeholder="مثلاً ۰۷:۰۰ تا ۱۶:۰۰"></label>
+<label>وضعیت آب‌وهوا<input name="weather"></label><label>دمای هوا<input name="temp"></label>
+<label>تعداد ماشین‌آلات<input name="machines" type="number" min="0"></label><label>تعداد نیروی انسانی<input name="workers" type="number" min="0"></label>
+<label class="wide">پیشرفت کار<input name="progress"></label><label class="wide">مصالح مصرفی<textarea name="materials" rows="3"></textarea></label>
+<label class="wide">ایمنی و حوادث<textarea name="safety" rows="3"></textarea></label><label class="wide">توضیحات و رویدادها<textarea name="events" rows="3"></textarea></label>
+<label class="wide">فعالیت‌ها (JSON)<textarea name="activities" rows="7" dir="ltr" placeholder='[{"type":"آسفالت","axis":"محور اصلی","side":"راست","km_start":"0","km_end":"1","tons":"20"}]'>{{ data.activities|default:'[]' }}</textarea><small>فعلاً فعالیت‌ها با ساختار JSON وارد می‌شوند؛ فرم جدولی و کامل فعالیت‌ها در مرحله بعد تکمیل می‌شود.</small></label>
+</div><div class="form-actions"><button class="button primary">ثبت گزارش</button><a class="button secondary" href="{% url 'site-reports' %}">انصراف</a></div></form>{% endblock %}
