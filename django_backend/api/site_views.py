@@ -6,8 +6,20 @@ from django.db.models import Count
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.conf import settings
 from .models import User, Contract, Report
 from .validation import validate_report
+
+
+def report_form_context(contracts, data=None):
+    """Shared metadata for the server-rendered report form."""
+    return {
+        "contracts": contracts,
+        "data": data or {},
+        "activity_types": getattr(settings, "ROADDEP_ACTIVITY_TYPES", []),
+        "sides": getattr(settings, "ROADDEP_SIDES", ["رفت", "برگشت", "تک‌باند / هر دو"]),
+        "lines": getattr(settings, "ROADDEP_LINES", ["کندرو", "تندرو", "شانه", "تمام عرض", "سایر"]),
+    }
 
 def sign_in(request):
     if request.user.is_authenticated:
@@ -76,8 +88,8 @@ def report_create(request):
             data["activities"] = activities
         except (ValueError, TypeError):
             messages.error(request, "ساختار فعالیت‌ها معتبر نیست.")
-            return render(request, "site/report_form.html", {"contracts": contracts, "data": data})
-        errors, warnings, date, number, validated = validate_report(data, request.user, contracts, [], [])
+            return render(request, "site/report_form.html", report_form_context(contracts, data))
+        activity_types = [item.get("name", "") if isinstance(item, dict) else str(item) for item in getattr(settings, "ROADDEP_ACTIVITY_TYPES", [])]\n        global_axes = getattr(settings, "ROADDEP_GLOBAL_AXES", [])\n        errors, warnings, date, number, validated = validate_report(data, request.user, contracts, activity_types, global_axes)
         if errors:
             for error in errors:
                 messages.error(request, error)
@@ -91,7 +103,7 @@ def report_create(request):
                 sender=request.user, head=data, activities=validated)
             messages.success(request, "گزارش با موفقیت ثبت شد.")
             return redirect("site-reports")
-    return render(request, "site/report_form.html", {"contracts": contracts})
+    return render(request, "site/report_form.html", report_form_context(contracts))
 
 @login_required
 def report_detail(request, report_id):
