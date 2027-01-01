@@ -1,0 +1,29 @@
+{% load static %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}راه‌دِپ | سامانه نظارت{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'site/site.css' %}">
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar">
+<a class="brand" href="{% url 'site-dashboard' %}"><span class="brand-mark">ر</span><span><b>سامانه نظارت</b><small>مدیریت گزارش‌های روزانه</small></span></a>
+<nav>
+<a href="{% url 'site-dashboard' %}">نمای کلی</a>
+<a href="{% url 'site-reports' %}">گزارش‌های روزانه</a>
+{% if request.user.role == "SUPERVISOR" %}<a href="{% url 'site-report-create' %}">ثبت گزارش جدید</a>{% endif %}
+{% if request.user.role != "SUPERVISOR" %}<a href="{% url 'site-users' %}">مدیریت کاربران</a>{% endif %}
+<a href="{% url 'site-contracts' %}">قراردادها</a>
+{% if request.user.role == "HOST" %}<a href="/admin/">پنل مدیریت Django</a>{% endif %}
+</nav>
+<div class="side-user"><b>{{ request.user.full_name }}</b><small>{{ request.user.get_role_display }}</small><a href="{% url 'site-logout' %}">خروج از حساب</a></div>
+</aside>
+<main class="main">
+<header class="topbar"><div><span class="muted">راه‌دِپ</span><span class="slash">/</span>{% block page_name %}داشبورد{% endblock %}</div><span class="user-chip">{{ request.user.full_name }}</span></header>
+{% if messages %}<section class="messages">{% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}</section>{% endif %}
+<section class="content">{% block content %}{% endblock %}</section>
+</main>
+</div>
+</body></html>
