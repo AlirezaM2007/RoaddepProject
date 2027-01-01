@@ -37,8 +37,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     def is_approver(self): return self.role == "APPROVER"
     def is_supervisor(self): return self.role == "SUPERVISOR"
 
+def generate_session_token():
+    return secrets.token_hex(32)
+
 class ApiSession(models.Model):
-    token = models.CharField(max_length=64, primary_key=True, default=lambda: secrets.token_hex(32), editable=False)
+    token = models.CharField(max_length=64, primary_key=True, default=generate_session_token, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="api_sessions")
     last_activity = models.DateTimeField(default=timezone.now)
     timeout_seconds = models.PositiveIntegerField(default=900)
