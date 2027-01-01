@@ -1,4 +1,5 @@
 import os
+import json
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -58,3 +59,17 @@ REST_FRAMEWORK = {
 DATA_UPLOAD_MAX_MEMORY_SIZE = 200 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
 CORS_ALLOW_ALL_ORIGINS = os.environ.get("CORS_ALLOW_ALL", "0") == "1"
+
+
+# Optional metadata mirrors the C++ config.json without committing local secrets/data.
+def _json_setting(name, default):
+    try:
+        value = json.loads(os.environ.get(name, ""))
+        return value if isinstance(value, list) else default
+    except (TypeError, ValueError):
+        return default
+
+ROADDEP_ACTIVITY_TYPES = _json_setting("ROADDEP_ACTIVITY_TYPES_JSON", [])
+ROADDEP_GLOBAL_AXES = _json_setting("ROADDEP_GLOBAL_AXES_JSON", [])
+ROADDEP_SIDES = ["رفت", "برگشت", "تک‌باند / هر دو"]
+ROADDEP_LINES = ["کندرو", "تندرو", "شانه", "تمام عرض", "سایر"]
