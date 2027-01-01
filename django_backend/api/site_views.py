@@ -16,6 +16,7 @@ def report_form_context(contracts, data=None):
     return {
         "contracts": contracts,
         "data": data or {},
+        "activities_json": json.dumps((data or {}).get("activities", []), ensure_ascii=False),
         "activity_types": getattr(settings, "ROADDEP_ACTIVITY_TYPES", []),
         "sides": getattr(settings, "ROADDEP_SIDES", ["رفت", "برگشت", "تک‌باند / هر دو"]),
         "lines": getattr(settings, "ROADDEP_LINES", ["کندرو", "تندرو", "شانه", "تمام عرض", "سایر"]),
