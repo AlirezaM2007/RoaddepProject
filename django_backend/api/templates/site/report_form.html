@@ -82,7 +82,7 @@
   const activeFields = document.getElementById("active-report-fields");
   const reasonWrap = document.getElementById("inactive-reason-wrap");
   const hidden = document.getElementById("activities-json");
-  const initial = {{ data.activities|default:"[]"|safe }};
+  const initial = {{ activities_json|default:"[]"|safe }};
   function refreshStatus() {
     const inactive = status.value === "inactive";
     activeFields.hidden = inactive;
