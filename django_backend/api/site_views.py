@@ -90,11 +90,13 @@ def report_create(request):
         except (ValueError, TypeError):
             messages.error(request, "ساختار فعالیت‌ها معتبر نیست.")
             return render(request, "site/report_form.html", report_form_context(contracts, data))
-        activity_types = [item.get("name", "") if isinstance(item, dict) else str(item) for item in getattr(settings, "ROADDEP_ACTIVITY_TYPES", [])]\n        global_axes = getattr(settings, "ROADDEP_GLOBAL_AXES", [])\n        errors, warnings, date, number, validated = validate_report(data, request.user, contracts, activity_types, global_axes)
+        activity_types = [item.get("name", "") if isinstance(item, dict) else str(item) for item in getattr(settings, "ROADDEP_ACTIVITY_TYPES", [])]
+        global_axes = getattr(settings, "ROADDEP_GLOBAL_AXES", [])
+        errors, warnings, date, number, validated = validate_report(data, request.user, contracts, activity_types, global_axes)
         if errors:
             for error in errors:
                 messages.error(request, error)
-            return render(request, "site/report_form.html", {"contracts": contracts, "data": data})
+            return render(request, "site/report_form.html", report_form_context(contracts, data))
         if not request.user.admin_id:
             messages.error(request, "برای حساب شما ناظر عالی تعیین نشده است.")
         elif Report.objects.filter(date=date, contract=number, status__in=("PENDING", "APPROVED")).exists():
